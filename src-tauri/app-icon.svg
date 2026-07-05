@@ -1,0 +1,28 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7dd3fc"/>
+      <stop offset="0.55" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="m1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22c55e"/>
+      <stop offset="1" stop-color="#15803d"/>
+    </linearGradient>
+    <linearGradient id="m2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16a34a"/>
+      <stop offset="1" stop-color="#166534"/>
+    </linearGradient>
+    <clipPath id="frame">
+      <rect x="48" y="48" width="928" height="928" rx="210"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect x="48" y="48" width="928" height="928" fill="url(#sky)"/>
+    <circle cx="704" cy="330" r="110" fill="#fef08a"/>
+    <circle cx="704" cy="330" r="88" fill="#fde047"/>
+    <path d="M-40 1000 L330 470 L560 760 L700 590 L1080 1000 Z" fill="url(#m2)"/>
+    <path d="M-80 1024 L300 560 L520 830 L660 670 L1104 1024 Z" fill="url(#m1)"/>
+  </g>
+  <rect x="48" y="48" width="928" height="928" rx="210" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="20"/>
+</svg>

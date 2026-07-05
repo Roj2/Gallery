@@ -1,0 +1,123 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  overscroll-behavior: none;
+}
+
+html {
+  background: #f5f5f5;
+  color: #262626;
+}
+html.dark {
+  background: #0d0d0d;
+  color: #e5e5e5;
+}
+
+.grad {
+  background-image: linear-gradient(
+    90deg in oklch longer hue,
+    oklch(0.62 0.08 20),
+    oklch(0.62 0.08 380)
+  );
+  background-size: 400% 100%;
+  animation: grad-shift 10s linear infinite;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+@keyframes grad-shift {
+  to {
+    background-position: 400% 0;
+  }
+}
+
+input[type="range"].slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background:
+    linear-gradient(90deg in oklch longer hue, oklch(0.62 0.08 20), oklch(0.62 0.08 380))
+      0 / var(--p, 50%) 100% no-repeat,
+    rgba(128, 128, 128, 0.25);
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"].slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  transition: transform 0.1s ease;
+}
+input[type="range"].slider::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+input[type="range"].slider::-webkit-slider-thumb:active {
+  transform: scale(1.05);
+}
+
+[data-tip] {
+  position: relative;
+}
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  background: rgba(23, 23, 23, 0.92);
+  color: #fafafa;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease 0.4s;
+  z-index: 100;
+}
+[data-tip]:hover::after {
+  opacity: 1;
+}
+
+select.select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" stroke="%23999" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>');
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  padding-right: 22px;
+}
+
+input[type="number"].ninput::-webkit-inner-spin-button,
+input[type="number"].ninput::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.filmstrip::-webkit-scrollbar {
+  height: 6px;
+}
+.filmstrip::-webkit-scrollbar-thumb {
+  background: #bbb;
+  border-radius: 3px;
+}
+html.dark .filmstrip::-webkit-scrollbar-thumb {
+  background: #444;
+}
+.filmstrip::-webkit-scrollbar-track {
+  background: transparent;
+}

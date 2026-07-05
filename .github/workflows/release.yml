@@ -1,0 +1,64 @@
+name: Release
+
+# Build and publish the Windows installers (.msi + NSIS .exe) to a GitHub
+# Release. During development we DON'T build on every push — only when we
+# explicitly ask for it, either by:
+#   1. Manually: Actions -> Release -> "Run workflow", pick the branch and type
+#      the version (e.g. v0.1.1). tauri-action tags that commit and publishes.
+#   2. Pushing a version tag (e.g. `git push origin v0.1.1`).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version tag to publish (e.g. v0.1.1)"
+        required: true
+        default: "v0.1.1"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # needed to create the release and upload installers
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build and publish release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # Manual runs use the typed version input; tag pushes use the tag name.
+          tagName: ${{ github.event.inputs.version || github.ref_name }}
+          releaseName: "Gallery ${{ github.event.inputs.version || github.ref_name }}"
+          releaseBody: |
+            Windows build of Gallery.
+
+            Download an installer below and run it to install or update:
+            - **`.msi`** — Windows Installer package
+            - **`.exe`** (NSIS) — setup executable
+
+            After installing, set Gallery as your default photo viewer in
+            Settings -> Apps -> Default apps.
+          releaseDraft: false
+          prerelease: false
