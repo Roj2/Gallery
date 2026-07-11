@@ -1,11 +1,23 @@
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 
-export type ImageFile = { path: string; name: string; modified_ms: number };
+export type ImageFile = { path: string; name: string; modified_ms: number; size: number };
+export type TrashEntry = {
+  id: string;
+  original_path: string;
+  name: string;
+  deleted_ms: number;
+  size: number;
+  trashed_path: string;
+};
 
 export const listImages = (dir: string) => invoke<ImageFile[]>("list_images", { dir });
 export const saveImage = (path: string, base64Data: string) =>
   invoke("save_image", { path, base64Data });
-export const deleteImage = (path: string) => invoke("delete_image", { path });
+export const trashImage = (path: string) => invoke("trash_image", { path });
+export const listTrash = () => invoke<TrashEntry[]>("list_trash");
+export const restoreTrash = (id: string) => invoke<string>("restore_trash", { id });
+export const deleteTrashItem = (id: string) => invoke("delete_trash_item", { id });
+export const emptyTrash = () => invoke("empty_trash");
 export const getCliFile = () => invoke<string | null>("get_cli_file");
 export const revealInExplorer = (path: string) => invoke("reveal_in_explorer", { path });
 export const renameFile = (path: string, newName: string) =>
@@ -13,6 +25,19 @@ export const renameFile = (path: string, newName: string) =>
 export const openWithDialog = (path: string) => invoke("open_with_dialog", { path });
 export const fileUrl = convertFileSrc;
 export const dirname = (p: string) => p.replace(/[/\\][^/\\]*$/, "");
+export const basename = (p: string) => p.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || p;
+
+export function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = bytes / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
 
 export const IMAGE_EXT_FILTER = [
   "png", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif", "svg", "ico",

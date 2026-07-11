@@ -10,12 +10,15 @@ import {
   ExternalLink,
   Folder,
   FolderOpen,
+  Heart,
   Home,
   Image as ImageIcon,
   Monitor,
   Moon,
   Pencil,
   PenLine,
+  RotateCcw,
+  Star,
   Sun,
   Trash2,
   X,
@@ -23,41 +26,62 @@ import {
   ZoomOut,
 } from "lucide-react";
 import {
-  deleteImage,
+  basename,
+  deleteTrashItem,
   dirname,
+  emptyTrash,
   fileUrl,
+  formatSize,
   getCliFile,
   IMAGE_EXT_FILTER,
   listImages,
+  listTrash,
   openWithDialog,
   renameFile,
+  restoreTrash,
   revealInExplorer,
+  trashImage,
   type ImageFile,
+  type TrashEntry,
 } from "./api";
+import { Dropdown, type DropdownOption } from "./Dropdown";
 import Editor from "./Editor";
 
 type Theme = "system" | "light" | "dark";
 const THEME_ORDER: Theme[] = ["system", "light", "dark"];
 const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon };
 
-type SortKey = "name-asc" | "name-desc" | "date-asc" | "date-desc";
-const SORT_LABELS: Record<SortKey, string> = {
-  "name-asc": "Name (A→Z)",
-  "name-desc": "Name (Z→A)",
-  "date-asc": "Oldest first",
-  "date-desc": "Newest first",
-};
+type SortKey =
+  | "date-desc"
+  | "date-asc"
+  | "name-asc"
+  | "name-desc"
+  | "size-desc"
+  | "size-asc";
+const SORT_OPTIONS: DropdownOption<SortKey>[] = [
+  { value: "date-desc", label: "Newest first" },
+  { value: "date-asc", label: "Oldest first" },
+  { value: "name-asc", label: "Name (A→Z)" },
+  { value: "name-desc", label: "Name (Z→A)" },
+  { value: "size-desc", label: "Largest first" },
+  { value: "size-asc", label: "Smallest first" },
+];
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
+const THUMB = 64;
+const STRIDE = 70;
+const STRIP_PAD = 8;
+const STRIP_BUFFER = 6;
+
 function sortFiles(imgs: ImageFile[], sort: SortKey): ImageFile[] {
-  const byName = sort.startsWith("name");
-  const s = [...imgs].sort((a, b) =>
-    byName ? collator.compare(a.name, b.name) : a.modified_ms - b.modified_ms
-  );
+  const cmp = sort.startsWith("name")
+    ? (a: ImageFile, b: ImageFile) => collator.compare(a.name, b.name)
+    : sort.startsWith("size")
+    ? (a: ImageFile, b: ImageFile) => a.size - b.size
+    : (a: ImageFile, b: ImageFile) => a.modified_ms - b.modified_ms;
+  const s = [...imgs].sort(cmp);
   return sort.endsWith("desc") ? s.reverse() : s;
 }
-
-const basename = (p: string) => p.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || p;
 
 function useTheme() {
   const [theme, setTheme] = useState<Theme>(
@@ -82,9 +106,12 @@ function useTheme() {
   return { theme, cycle };
 }
 
+type HomeTab = "folders" | "photos" | "favourites" | "trash";
+
 export default function App() {
   const { theme, cycle } = useTheme();
   const [view, setView] = useState<"home" | "viewer">("home");
+  const [homeTab, setHomeTab] = useState<HomeTab>("folders");
   const [files, setFiles] = useState<ImageFile[]>([]);
   const [dir, setDir] = useState("");
   const [index, setIndex] = useState(0);
@@ -95,8 +122,17 @@ export default function App() {
       return [];
     }
   });
+  const [favorites, setFavorites] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("favorites") || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [photos, setPhotos] = useState<ImageFile[] | null>(null);
+  const [trashItems, setTrashItems] = useState<TrashEntry[] | null>(null);
   const [sort, setSort] = useState<SortKey>(
-    () => (localStorage.getItem("sort") as SortKey) || "name-asc"
+    () => (localStorage.getItem("sort") as SortKey) || "date-desc"
   );
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [thumbTip, setThumbTip] = useState<{ name: string; x: number; y: number } | null>(null);
@@ -109,8 +145,12 @@ export default function App() {
   const stripRef = useRef<HTMLDivElement>(null);
   const sortRef = useRef(sort);
   const curPathRef = useRef("");
+  const [stripScroll, setStripScroll] = useState(0);
+  const [stripW, setStripW] = useState(0);
+  const scrollRaf = useRef(0);
 
   const current = files[index] as ImageFile | undefined;
+  const isFav = current ? favorites.includes(current.path) : false;
 
   const resetView = () => {
     setZoom(1);
@@ -164,6 +204,35 @@ export default function App() {
     });
   }, []);
 
+  const toggleFavorite = useCallback((path: string) => {
+    setFavorites((prev) => {
+      const next = prev.includes(path) ? prev.filter((p) => p !== path) : [path, ...prev];
+      localStorage.setItem("favorites", JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const doRestore = useCallback(async (id: string) => {
+    try {
+      await restoreTrash(id);
+      setTrashItems((prev) => prev?.filter((t) => t.id !== id) ?? prev);
+    } catch (err) {
+      window.alert(String(err));
+    }
+  }, []);
+
+  const doDeletePermanent = useCallback(async (entry: TrashEntry) => {
+    if (!window.confirm(`Permanently delete "${entry.name}"? This cannot be undone.`)) return;
+    await deleteTrashItem(entry.id);
+    setTrashItems((prev) => prev?.filter((t) => t.id !== entry.id) ?? prev);
+  }, []);
+
+  const doEmptyTrash = useCallback(async () => {
+    if (!window.confirm("Permanently delete all items in Trash? This cannot be undone.")) return;
+    await emptyTrash();
+    setTrashItems([]);
+  }, []);
+
   useEffect(() => {
     getCliFile().then((f) => {
       if (f) loadFile(f);
@@ -190,6 +259,35 @@ export default function App() {
     });
   }, [sort]);
 
+  useEffect(() => {
+    if (view !== "home" || homeTab !== "photos") return;
+    let live = true;
+    setPhotos(null);
+    Promise.all(recentDirs.map((d) => listImages(d).catch(() => [] as ImageFile[]))).then(
+      (lists) => {
+        if (!live) return;
+        const seen = new Set<string>();
+        const uniq = lists.flat().filter((f) => (seen.has(f.path) ? false : seen.add(f.path)));
+        setPhotos(uniq);
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [view, homeTab, recentDirs]);
+
+  useEffect(() => {
+    if (view !== "home" || homeTab !== "trash") return;
+    let live = true;
+    setTrashItems(null);
+    listTrash()
+      .then((t) => live && setTrashItems(t))
+      .catch(() => live && setTrashItems([]));
+    return () => {
+      live = false;
+    };
+  }, [view, homeTab]);
+
   const go = useCallback(
     (delta: number) => {
       setIndex((i) => Math.min(files.length - 1, Math.max(0, i + delta)));
@@ -208,8 +306,8 @@ export default function App() {
 
   const removeCurrent = useCallback(async () => {
     if (!current) return;
-    if (!window.confirm(`Move "${current.name}" to the Recycle Bin?`)) return;
-    await deleteImage(current.path);
+    if (!window.confirm(`Move "${current.name}" to Trash?`)) return;
+    await trashImage(current.path);
     setFiles((fs) => {
       const next = fs.filter((_, i) => i !== index);
       setIndex((i) => Math.min(i, Math.max(0, next.length - 1)));
@@ -257,19 +355,32 @@ export default function App() {
       else if (e.key.toLowerCase() === "e" && current) setEditing(true);
       else if (e.key.toLowerCase() === "o") openPicker();
       else if (e.key.toLowerCase() === "h") setView("home");
+      else if (e.key.toLowerCase() === "f" && current) toggleFavorite(current.path);
       else if (e.key === "F2" && current) setRenaming(current.name);
       else if (e.ctrlKey && e.key.toLowerCase() === "c" && current) copyImage();
       else if (e.key === "Escape") resetView();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, editing, renaming, go, removeCurrent, openPicker, current, files.length, copyImage]);
+  }, [view, editing, renaming, go, removeCurrent, openPicker, current, files.length, copyImage, toggleFavorite]);
 
   useEffect(() => {
-    stripRef.current
-      ?.querySelector(`[data-idx="${index}"]`)
-      ?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-  }, [index, files]);
+    if (view !== "viewer") return;
+    const el = stripRef.current;
+    if (!el) return;
+    const measure = () => setStripW(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [view]);
+
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!el || !files.length) return;
+    const target = STRIP_PAD + index * STRIDE + THUMB / 2 - el.clientWidth / 2;
+    el.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+  }, [index, files.length]);
 
   // ponytail: 2s dir poll; swap for a notify-based file watcher if folders get huge
   useEffect(() => {
@@ -313,64 +424,136 @@ export default function App() {
   const src = current ? `${fileUrl(current.path)}?v=${version}` : "";
   const ThemeIcon = THEME_ICONS[theme];
 
-  const sortSelect = (
-    <select
-      className="select rounded-md border border-neutral-300 bg-white/60 px-2 py-1 text-xs text-neutral-600 outline-none dark:border-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-300"
-      value={sort}
-      onChange={(e) => setSort(e.target.value as SortKey)}
-      title="Sort order"
-    >
-      {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
-        <option key={k} value={k}>
-          {SORT_LABELS[k]}
-        </option>
-      ))}
-    </select>
+  const onStripScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const left = e.currentTarget.scrollLeft;
+    if (scrollRaf.current) return;
+    scrollRaf.current = requestAnimationFrame(() => {
+      scrollRaf.current = 0;
+      setStripScroll(left);
+    });
+  };
+
+  const stripTotal = files.length ? STRIP_PAD * 2 + files.length * STRIDE - (STRIDE - THUMB) : 0;
+  const stripFirst = Math.max(0, Math.floor((stripScroll - STRIP_PAD) / STRIDE) - STRIP_BUFFER);
+  const stripLast = Math.min(
+    files.length,
+    stripFirst + Math.ceil((stripW || 900) / STRIDE) + STRIP_BUFFER * 2
   );
+  const stripWindow = files.slice(stripFirst, stripLast);
 
   if (view === "home") {
+    const showSort = homeTab === "folders" || homeTab === "photos";
+    const label =
+      homeTab === "favourites"
+        ? "Favourites"
+        : homeTab === "photos"
+        ? "Photos"
+        : homeTab === "trash"
+        ? "Trash"
+        : "Recent";
+    const favItems = favorites.map((p) => ({ path: p, name: basename(p) }));
+
     return (
       <div className="flex h-full flex-col">
-        <div className="flex items-center gap-2 border-b border-neutral-200 bg-white/80 px-3 py-1.5 text-sm backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/80">
-          <span className="grad bg-clip-text font-semibold text-transparent">Gallery</span>
-          <div className="ml-auto flex items-center gap-1">
-            {sortSelect}
-            <TopButton title={`Theme: ${theme}`} onClick={cycle}>
-              <ThemeIcon size={17} />
-            </TopButton>
-            <TopButton title="Open image (O)" onClick={openPicker}>
-              <FolderOpen size={17} />
-            </TopButton>
-          </div>
+        <div className="flex items-center justify-end gap-1 px-3 py-2">
+          <TopButton title={`Theme: ${theme}`} onClick={cycle}>
+            <ThemeIcon size={17} />
+          </TopButton>
+          <TopButton title="Open image (O)" onClick={openPicker}>
+            <FolderOpen size={17} />
+          </TopButton>
         </div>
 
-        {recentDirs.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-4">
-            <ImageIcon size={64} className="text-neutral-300 dark:text-neutral-600" />
-            <p className="text-neutral-500 dark:text-neutral-400">No folders yet</p>
-            <button
-              onClick={openPicker}
-              className="grad flex items-center gap-2 rounded-lg px-4 py-2 font-medium text-white hover:brightness-110"
-            >
-              <FolderOpen size={18} /> Open Image
-            </button>
-            <p className="text-xs text-neutral-500">
-              Tip: set Gallery as your default photo app to open images by double-clicking them.
-            </p>
+        <div className="flex-1 overflow-y-auto px-4">
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <Pill
+              active={homeTab === "favourites"}
+              icon={<Star size={18} className={homeTab === "favourites" ? "fill-current" : ""} />}
+              label="Favourites"
+              onClick={() => setHomeTab("favourites")}
+            />
+            <Pill
+              active={homeTab === "trash"}
+              icon={<Trash2 size={18} />}
+              label="Trash"
+              onClick={() => setHomeTab("trash")}
+            />
           </div>
-        ) : (
-          <div className="grid flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3 lg:grid-cols-4">
-            {recentDirs.map((d) => (
-              <DirCard
-                key={d}
-                dir={d}
-                sort={sort}
-                onOpen={() => loadDir(d)}
-                onRemove={() => removeRecent(d)}
-              />
+
+          <div className="flex items-center justify-between py-3">
+            <span className="text-lg font-semibold">{label}</span>
+            {showSort && (
+              <Dropdown value={sort} options={SORT_OPTIONS} onChange={setSort} title="Sort order" />
+            )}
+            {homeTab === "trash" && trashItems && trashItems.length > 0 && (
+              <button
+                onClick={doEmptyTrash}
+                className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-500/10"
+              >
+                Empty trash
+              </button>
+            )}
+          </div>
+
+          {homeTab === "folders" &&
+            (recentDirs.length ? (
+              <div className="grid grid-cols-2 gap-x-3 gap-y-5 pb-8 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                {recentDirs.map((d) => (
+                  <DirCard
+                    key={d}
+                    dir={d}
+                    sort={sort}
+                    onOpen={() => loadDir(d)}
+                    onRemove={() => removeRecent(d)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <EmptyHint onOpen={openPicker} label="No folders yet" />
             ))}
-          </div>
-        )}
+
+          {homeTab === "photos" &&
+            (photos === null ? (
+              <p className="py-16 text-center text-sm text-neutral-400">Loading…</p>
+            ) : photos.length ? (
+              <PhotoGrid items={sortFiles(photos, sort)} onOpen={loadFile} />
+            ) : (
+              <EmptyHint onOpen={openPicker} label="No photos yet" />
+            ))}
+
+          {homeTab === "favourites" &&
+            (favItems.length ? (
+              <PhotoGrid items={favItems} onOpen={loadFile} />
+            ) : (
+              <p className="py-16 text-center text-sm text-neutral-400">
+                No favourites yet — press the heart on an image.
+              </p>
+            ))}
+
+          {homeTab === "trash" &&
+            (trashItems === null ? (
+              <p className="py-16 text-center text-sm text-neutral-400">Loading…</p>
+            ) : trashItems.length ? (
+              <TrashGrid items={trashItems} onRestore={doRestore} onDelete={doDeletePermanent} />
+            ) : (
+              <p className="py-16 text-center text-sm text-neutral-400">Trash is empty.</p>
+            ))}
+        </div>
+
+        <div className="flex border-t border-neutral-200 bg-white/80 backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/80">
+          <NavTab
+            active={homeTab === "photos"}
+            icon={<ImageIcon size={20} />}
+            label="Photos"
+            onClick={() => setHomeTab("photos")}
+          />
+          <NavTab
+            active={homeTab === "folders"}
+            icon={<Folder size={20} />}
+            label="Folders"
+            onClick={() => setHomeTab("folders")}
+          />
+        </div>
       </div>
     );
   }
@@ -411,7 +594,7 @@ export default function App() {
           {index + 1} / {files.length}
         </span>
         <div className="ml-auto flex items-center gap-1">
-          {sortSelect}
+          <Dropdown value={sort} options={SORT_OPTIONS} onChange={setSort} title="Sort order" />
           <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
           <TopButton title="Zoom out" onClick={() => setZoom((z) => Math.max(1, z / 1.2))}>
             <ZoomOut size={17} />
@@ -423,6 +606,12 @@ export default function App() {
             <ZoomIn size={17} />
           </TopButton>
           <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
+          <TopButton
+            title={isFav ? "Unfavourite (F)" : "Favourite (F)"}
+            onClick={() => toggleFavorite(current.path)}
+          >
+            <Heart size={17} className={isFav ? "fill-fuchsia-500 text-fuchsia-500" : ""} />
+          </TopButton>
           <TopButton title={`Theme: ${theme}`} onClick={cycle}>
             <ThemeIcon size={17} />
           </TopButton>
@@ -476,38 +665,51 @@ export default function App() {
 
       <div
         ref={stripRef}
-        className="filmstrip flex shrink-0 gap-1.5 overflow-x-auto border-t border-neutral-200 bg-white/80 px-2 py-2 backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/80"
+        onScroll={onStripScroll}
+        className="filmstrip shrink-0 overflow-x-auto overflow-y-hidden border-t border-neutral-200 bg-white/80 py-2 backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/80"
       >
-        {files.map((f, i) => (
-          <button
-            key={f.path}
-            data-idx={i}
-            onClick={() => {
-              setIndex(i);
-              resetView();
-            }}
-            className={`h-16 w-16 shrink-0 overflow-hidden rounded-md p-[2px] transition-opacity ${
-              i === index ? "grad" : "opacity-60 hover:opacity-100"
-            }`}
-            onMouseEnter={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setThumbTip({ name: f.name, x: r.left + r.width / 2, y: r.top - 8 });
-            }}
-            onMouseLeave={() => setThumbTip(null)}
-          >
-            <div className="thumb-skeleton h-full w-full overflow-hidden rounded">
-              <img
-                src={i === index ? src : fileUrl(f.path)}
-                alt={f.name}
-                loading="lazy"
-                decoding="async"
-                draggable={false}
-                onLoad={(e) => e.currentTarget.parentElement?.classList.remove("thumb-skeleton")}
-                className="h-full w-full rounded object-cover"
-              />
-            </div>
-          </button>
-        ))}
+        <div style={{ position: "relative", width: stripTotal, height: THUMB }}>
+          {stripWindow.map((f, k) => {
+            const i = stripFirst + k;
+            return (
+              <button
+                key={f.path}
+                onClick={() => {
+                  setIndex(i);
+                  resetView();
+                }}
+                style={{
+                  position: "absolute",
+                  left: STRIP_PAD + i * STRIDE,
+                  top: 0,
+                  width: THUMB,
+                  height: THUMB,
+                }}
+                className={`overflow-hidden rounded-md p-[2px] transition-opacity ${
+                  i === index ? "grad" : "opacity-60 hover:opacity-100"
+                }`}
+                onMouseEnter={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setThumbTip({ name: f.name, x: r.left + r.width / 2, y: r.top - 8 });
+                }}
+                onMouseLeave={() => setThumbTip(null)}
+              >
+                <div className="thumb-skeleton h-full w-full overflow-hidden rounded">
+                  <img
+                    src={i === index ? src : fileUrl(f.path)}
+                    alt={f.name}
+                    decoding="async"
+                    draggable={false}
+                    onLoad={(e) =>
+                      e.currentTarget.parentElement?.classList.remove("thumb-skeleton")
+                    }
+                    className="h-full w-full rounded object-cover"
+                  />
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {thumbTip && (
@@ -532,9 +734,15 @@ export default function App() {
             className="absolute z-50 w-48 overflow-hidden rounded-lg border border-neutral-200 bg-white/90 py-1 text-sm shadow-xl backdrop-blur-md dark:border-neutral-700 dark:bg-neutral-800/90"
             style={{
               left: Math.min(menu.x, window.innerWidth - 200),
-              top: Math.min(menu.y, window.innerHeight - 300),
+              top: Math.min(menu.y, window.innerHeight - 320),
             }}
           >
+            <MenuItem
+              icon={<Heart size={14} className={isFav ? "fill-fuchsia-500 text-fuchsia-500" : ""} />}
+              onClick={() => toggleFavorite(current.path)}
+            >
+              {isFav ? "Unfavourite" : "Favourite"}
+            </MenuItem>
             <MenuItem icon={<Pencil size={14} />} onClick={() => setEditing(true)}>
               Edit
             </MenuItem>
@@ -635,7 +843,7 @@ function DirCard(props: {
   onOpen: () => void;
   onRemove: () => void;
 }) {
-  const [info, setInfo] = useState<{ thumb?: string; count: number } | null>(null);
+  const [info, setInfo] = useState<{ thumb?: string; count: number; bytes: number } | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -644,12 +852,13 @@ function DirCard(props: {
       .then((imgs) => {
         if (!live) return;
         const s = sortFiles(imgs, props.sort);
-        setInfo({ thumb: s[0] ? fileUrl(s[0].path) : undefined, count: s.length });
+        const bytes = imgs.reduce((a, f) => a + f.size, 0);
+        setInfo({ thumb: s[0] ? fileUrl(s[0].path) : undefined, count: s.length, bytes });
         if (!s[0]) setReady(true);
       })
       .catch(() => {
         if (live) {
-          setInfo({ count: 0 });
+          setInfo({ count: 0, bytes: 0 });
           setReady(true);
         }
       });
@@ -659,11 +868,12 @@ function DirCard(props: {
   }, [props.dir, props.sort]);
 
   return (
-    <button
-      onClick={props.onOpen}
-      className="group relative flex flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white text-left transition-all hover:-translate-y-0.5 hover:shadow-lg dark:border-neutral-800 dark:bg-neutral-900"
-    >
-      <div className={`relative aspect-video w-full ${ready ? "" : "thumb-skeleton"}`}>
+    <button onClick={props.onOpen} className="group flex flex-col gap-2 text-left">
+      <div
+        className={`relative aspect-square w-full overflow-hidden rounded-2xl ${
+          ready ? "" : "thumb-skeleton"
+        }`}
+      >
         {info?.thumb ? (
           <img
             src={info.thumb}
@@ -671,33 +881,168 @@ function DirCard(props: {
             decoding="async"
             draggable={false}
             onLoad={() => setReady(true)}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
           />
         ) : (
           ready && (
-            <div className="flex h-full w-full items-center justify-center text-neutral-300 dark:text-neutral-600">
+            <div className="flex h-full w-full items-center justify-center bg-neutral-100 text-neutral-300 dark:bg-neutral-800 dark:text-neutral-600">
               <ImageIcon size={32} />
             </div>
           )
         )}
-      </div>
-      <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-        <span className="truncate text-sm font-medium" title={props.dir}>
-          {basename(props.dir)}
+        <span
+          role="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            props.onRemove();
+          }}
+          className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/50 text-white/90 opacity-0 backdrop-blur transition-opacity hover:bg-black/70 group-hover:opacity-100"
+          title="Remove from Home"
+        >
+          <X size={15} />
         </span>
-        <span className="shrink-0 text-xs text-neutral-400">{info ? info.count : "…"}</span>
       </div>
-      <span
-        role="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          props.onRemove();
-        }}
-        className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-white/90 opacity-0 backdrop-blur transition-opacity hover:bg-black/70 group-hover:opacity-100"
-        title="Remove from Home"
+      <div className="min-w-0 px-0.5">
+        <div className="truncate font-semibold" title={props.dir}>
+          {basename(props.dir)}
+        </div>
+        <div className="text-sm text-neutral-500 dark:text-neutral-400">
+          {info
+            ? `${info.count} item${info.count === 1 ? "" : "s"}${
+                info.bytes ? ` · ${formatSize(info.bytes)}` : ""
+              }`
+            : "…"}
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function PhotoGrid(props: {
+  items: { path: string; name: string }[];
+  onOpen: (path: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5 pb-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+      {props.items.map((f) => (
+        <button
+          key={f.path}
+          onClick={() => props.onOpen(f.path)}
+          title={f.name}
+          className="grid-item thumb-skeleton group relative aspect-square overflow-hidden rounded-lg"
+        >
+          <img
+            src={fileUrl(f.path)}
+            alt={f.name}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onLoad={(e) => e.currentTarget.parentElement?.classList.remove("thumb-skeleton")}
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
+          />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function TrashGrid(props: {
+  items: TrashEntry[];
+  onRestore: (id: string) => void;
+  onDelete: (entry: TrashEntry) => void;
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5 pb-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+      {props.items.map((e) => (
+        <div
+          key={e.id}
+          title={e.name}
+          className="grid-item thumb-skeleton group relative aspect-square overflow-hidden rounded-lg"
+        >
+          <img
+            src={fileUrl(e.trashed_path)}
+            alt={e.name}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onLoad={(ev) => ev.currentTarget.parentElement?.classList.remove("thumb-skeleton")}
+            className="h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 flex items-center justify-center gap-2 bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
+            <button
+              title="Restore"
+              onClick={() => props.onRestore(e.id)}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-neutral-800 transition-colors hover:bg-white"
+            >
+              <RotateCcw size={15} />
+            </button>
+            <button
+              title="Delete permanently"
+              onClick={() => props.onDelete(e)}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-red-500/90 text-white transition-colors hover:bg-red-500"
+            >
+              <Trash2 size={15} />
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EmptyHint(props: { onOpen: () => void; label: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-4 py-16">
+      <ImageIcon size={56} className="text-neutral-300 dark:text-neutral-600" />
+      <p className="text-neutral-500 dark:text-neutral-400">{props.label}</p>
+      <button
+        onClick={props.onOpen}
+        className="grad flex items-center gap-2 rounded-lg px-4 py-2 font-medium text-white hover:brightness-110"
       >
-        <X size={14} />
-      </span>
+        <FolderOpen size={18} /> Open Image
+      </button>
+    </div>
+  );
+}
+
+function Pill(props: {
+  active?: boolean;
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={props.onClick}
+      className={`flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-medium transition-colors ${
+        props.active
+          ? "border-fuchsia-300 bg-fuchsia-50 text-fuchsia-700 dark:border-fuchsia-500/40 dark:bg-fuchsia-500/10 dark:text-fuchsia-300"
+          : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+      }`}
+    >
+      {props.icon}
+      {props.label}
+    </button>
+  );
+}
+
+function NavTab(props: {
+  active: boolean;
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={props.onClick}
+      className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition-colors ${
+        props.active
+          ? "text-fuchsia-600 dark:text-fuchsia-400"
+          : "text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200"
+      }`}
+    >
+      {props.icon}
+      {props.label}
     </button>
   );
 }

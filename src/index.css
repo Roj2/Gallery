@@ -108,26 +108,46 @@ input[type="number"].ninput::-webkit-outer-spin-button {
   margin: 0;
 }
 
+.grid-item {
+  content-visibility: auto;
+  contain-intrinsic-size: 140px 140px;
+}
+
+@keyframes dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.dropdown-menu {
+  animation: dropdown-in 0.12s ease-out;
+  transform-origin: top;
+}
+
 .thumb-skeleton {
   background-image: linear-gradient(
       100deg,
-      rgba(255, 255, 255, 0) 20%,
-      rgba(255, 255, 255, 0.45) 50%,
-      rgba(255, 255, 255, 0) 80%
+      rgba(255, 255, 255, 0) 25%,
+      rgba(255, 255, 255, 0.75) 50%,
+      rgba(255, 255, 255, 0) 75%
     ),
-    #d4d4d4;
+    #d1d1d1;
   background-size: 200% 100%, auto;
   background-repeat: no-repeat;
-  animation: shimmer 1.3s linear infinite;
+  animation: shimmer 1.15s linear infinite;
 }
 html.dark .thumb-skeleton {
   background-image: linear-gradient(
       100deg,
-      rgba(255, 255, 255, 0) 20%,
-      rgba(255, 255, 255, 0.08) 50%,
-      rgba(255, 255, 255, 0) 80%
+      rgba(255, 255, 255, 0) 25%,
+      rgba(255, 255, 255, 0.16) 50%,
+      rgba(255, 255, 255, 0) 75%
     ),
-    #262626;
+    #333333;
 }
 @keyframes shimmer {
   to {
