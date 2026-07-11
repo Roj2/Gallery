@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Folder,
   FolderOpen,
+  Home,
   Image as ImageIcon,
   Monitor,
   Moon,
@@ -17,6 +18,7 @@ import {
   PenLine,
   Sun,
   Trash2,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -37,6 +39,25 @@ import Editor from "./Editor";
 type Theme = "system" | "light" | "dark";
 const THEME_ORDER: Theme[] = ["system", "light", "dark"];
 const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon };
+
+type SortKey = "name-asc" | "name-desc" | "date-asc" | "date-desc";
+const SORT_LABELS: Record<SortKey, string> = {
+  "name-asc": "Name (A→Z)",
+  "name-desc": "Name (Z→A)",
+  "date-asc": "Oldest first",
+  "date-desc": "Newest first",
+};
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+function sortFiles(imgs: ImageFile[], sort: SortKey): ImageFile[] {
+  const byName = sort.startsWith("name");
+  const s = [...imgs].sort((a, b) =>
+    byName ? collator.compare(a.name, b.name) : a.modified_ms - b.modified_ms
+  );
+  return sort.endsWith("desc") ? s.reverse() : s;
+}
+
+const basename = (p: string) => p.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || p;
 
 function useTheme() {
   const [theme, setTheme] = useState<Theme>(
@@ -63,9 +84,20 @@ function useTheme() {
 
 export default function App() {
   const { theme, cycle } = useTheme();
+  const [view, setView] = useState<"home" | "viewer">("home");
   const [files, setFiles] = useState<ImageFile[]>([]);
   const [dir, setDir] = useState("");
   const [index, setIndex] = useState(0);
+  const [recentDirs, setRecentDirs] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("recentDirs") || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [sort, setSort] = useState<SortKey>(
+    () => (localStorage.getItem("sort") as SortKey) || "name-asc"
+  );
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [thumbTip, setThumbTip] = useState<{ name: string; x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -75,6 +107,8 @@ export default function App() {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
+  const sortRef = useRef(sort);
+  const curPathRef = useRef("");
 
   const current = files[index] as ImageFile | undefined;
 
@@ -83,35 +117,78 @@ export default function App() {
     setPan({ x: 0, y: 0 });
   };
 
-  const loadFile = useCallback(async (filePath: string) => {
-    const dir = dirname(filePath);
-    const imgs = await listImages(dir);
-    const i = imgs.findIndex((f) => f.path === filePath);
-    setFiles(imgs);
-    setDir(dir);
-    setIndex(i >= 0 ? i : 0);
-    setEditing(false);
-    resetView();
-    localStorage.setItem("lastDir", dir);
+  const recordDir = useCallback((d: string) => {
+    setRecentDirs((prev) => {
+      const next = [d, ...prev.filter((x) => x !== d)].slice(0, 24);
+      localStorage.setItem("recentDirs", JSON.stringify(next));
+      return next;
+    });
+    localStorage.setItem("lastDir", d);
+  }, []);
+
+  const loadFile = useCallback(
+    async (filePath: string) => {
+      const d = dirname(filePath);
+      const imgs = sortFiles(await listImages(d), sortRef.current);
+      const i = imgs.findIndex((f) => f.path === filePath);
+      setFiles(imgs);
+      setDir(d);
+      setIndex(i >= 0 ? i : 0);
+      setEditing(false);
+      resetView();
+      recordDir(d);
+      setView("viewer");
+    },
+    [recordDir]
+  );
+
+  const loadDir = useCallback(
+    async (d: string) => {
+      const imgs = sortFiles(await listImages(d).catch(() => []), sortRef.current);
+      setFiles(imgs);
+      setDir(d);
+      setIndex(0);
+      setEditing(false);
+      resetView();
+      recordDir(d);
+      setView("viewer");
+    },
+    [recordDir]
+  );
+
+  const removeRecent = useCallback((d: string) => {
+    setRecentDirs((prev) => {
+      const next = prev.filter((x) => x !== d);
+      localStorage.setItem("recentDirs", JSON.stringify(next));
+      return next;
+    });
   }, []);
 
   useEffect(() => {
-    getCliFile().then(async (f) => {
-      if (f) return loadFile(f);
-      const lastDir = localStorage.getItem("lastDir");
-      if (!lastDir) return;
-      const imgs = await listImages(lastDir).catch(() => []);
-      if (imgs.length) {
-        setFiles(imgs);
-        setDir(lastDir);
-        setIndex(0);
-      }
+    getCliFile().then((f) => {
+      if (f) loadFile(f);
     });
     const unlisten = listen<string>("open-file", (e) => loadFile(e.payload));
     return () => {
       unlisten.then((fn) => fn());
     };
   }, [loadFile]);
+
+  useEffect(() => {
+    curPathRef.current = files[index]?.path || "";
+  }, [files, index]);
+
+  useEffect(() => {
+    sortRef.current = sort;
+    localStorage.setItem("sort", sort);
+    setFiles((prev) => {
+      if (!prev.length) return prev;
+      const s = sortFiles(prev, sort);
+      const ni = s.findIndex((f) => f.path === curPathRef.current);
+      if (ni >= 0) setIndex(ni);
+      return s;
+    });
+  }, [sort]);
 
   const go = useCallback(
     (delta: number) => {
@@ -170,7 +247,7 @@ export default function App() {
   }, [current, renaming, loadFile]);
 
   useEffect(() => {
-    if (editing || renaming !== null) return;
+    if (view !== "viewer" || editing || renaming !== null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft") go(-1);
       else if (e.key === "ArrowRight") go(1);
@@ -179,13 +256,14 @@ export default function App() {
       else if (e.key === "Delete") removeCurrent();
       else if (e.key.toLowerCase() === "e" && current) setEditing(true);
       else if (e.key.toLowerCase() === "o") openPicker();
+      else if (e.key.toLowerCase() === "h") setView("home");
       else if (e.key === "F2" && current) setRenaming(current.name);
       else if (e.ctrlKey && e.key.toLowerCase() === "c" && current) copyImage();
       else if (e.key === "Escape") resetView();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, renaming, go, removeCurrent, openPicker, current, files.length, copyImage]);
+  }, [view, editing, renaming, go, removeCurrent, openPicker, current, files.length, copyImage]);
 
   useEffect(() => {
     stripRef.current
@@ -195,10 +273,11 @@ export default function App() {
 
   // ponytail: 2s dir poll; swap for a notify-based file watcher if folders get huge
   useEffect(() => {
-    if (!dir || editing) return;
+    if (view !== "viewer" || !dir || editing) return;
     const t = setInterval(async () => {
-      const imgs = await listImages(dir).catch(() => null);
-      if (!imgs) return;
+      const raw = await listImages(dir).catch(() => null);
+      if (!raw) return;
+      const imgs = sortFiles(raw, sortRef.current);
       setFiles((prev) => {
         if (prev.length === imgs.length && prev.every((p, i) => p.path === imgs[i].path))
           return prev;
@@ -209,7 +288,7 @@ export default function App() {
       });
     }, 2000);
     return () => clearInterval(t);
-  }, [dir, index, editing]);
+  }, [view, dir, index, editing]);
 
   const onWheel = (e: React.WheelEvent) => {
     const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
@@ -234,20 +313,89 @@ export default function App() {
   const src = current ? `${fileUrl(current.path)}?v=${version}` : "";
   const ThemeIcon = THEME_ICONS[theme];
 
+  const sortSelect = (
+    <select
+      className="select rounded-md border border-neutral-300 bg-white/60 px-2 py-1 text-xs text-neutral-600 outline-none dark:border-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-300"
+      value={sort}
+      onChange={(e) => setSort(e.target.value as SortKey)}
+      title="Sort order"
+    >
+      {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+        <option key={k} value={k}>
+          {SORT_LABELS[k]}
+        </option>
+      ))}
+    </select>
+  );
+
+  if (view === "home") {
+    return (
+      <div className="flex h-full flex-col">
+        <div className="flex items-center gap-2 border-b border-neutral-200 bg-white/80 px-3 py-1.5 text-sm backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/80">
+          <span className="grad bg-clip-text font-semibold text-transparent">Gallery</span>
+          <div className="ml-auto flex items-center gap-1">
+            {sortSelect}
+            <TopButton title={`Theme: ${theme}`} onClick={cycle}>
+              <ThemeIcon size={17} />
+            </TopButton>
+            <TopButton title="Open image (O)" onClick={openPicker}>
+              <FolderOpen size={17} />
+            </TopButton>
+          </div>
+        </div>
+
+        {recentDirs.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-4">
+            <ImageIcon size={64} className="text-neutral-300 dark:text-neutral-600" />
+            <p className="text-neutral-500 dark:text-neutral-400">No folders yet</p>
+            <button
+              onClick={openPicker}
+              className="grad flex items-center gap-2 rounded-lg px-4 py-2 font-medium text-white hover:brightness-110"
+            >
+              <FolderOpen size={18} /> Open Image
+            </button>
+            <p className="text-xs text-neutral-500">
+              Tip: set Gallery as your default photo app to open images by double-clicking them.
+            </p>
+          </div>
+        ) : (
+          <div className="grid flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3 lg:grid-cols-4">
+            {recentDirs.map((d) => (
+              <DirCard
+                key={d}
+                dir={d}
+                sort={sort}
+                onOpen={() => loadDir(d)}
+                onRemove={() => removeRecent(d)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (!current) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4">
         <ImageIcon size={64} className="text-neutral-300 dark:text-neutral-600" />
-        <p className="text-neutral-500 dark:text-neutral-400">No image open</p>
-        <button
-          onClick={openPicker}
-          className="grad flex items-center gap-2 rounded-lg px-4 py-2 font-medium text-white hover:brightness-110"
-        >
-          <FolderOpen size={18} /> Open Image
-        </button>
-        <p className="text-xs text-neutral-500">
-          Tip: set Gallery as your default photo app to open images by double-clicking them.
+        <p className="text-neutral-500 dark:text-neutral-400">
+          {dir ? "No images in this folder" : "No image open"}
         </p>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setView("home")}
+            className="flex items-center gap-2 rounded-lg bg-neutral-200 px-4 py-2 font-medium text-neutral-800 hover:bg-neutral-300 dark:bg-neutral-700 dark:text-white dark:hover:bg-neutral-600"
+          >
+            <Home size={18} /> Home
+          </button>
+          <button
+            onClick={openPicker}
+            className="grad flex items-center gap-2 rounded-lg px-4 py-2 font-medium text-white hover:brightness-110"
+          >
+            <FolderOpen size={18} /> Open Image
+          </button>
+        </div>
       </div>
     );
   }
@@ -255,11 +403,16 @@ export default function App() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-1 border-b border-neutral-200 bg-white/80 px-3 py-1.5 text-sm backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/80">
-        <span className="truncate font-medium">{current.name}</span>
+        <TopButton title="Home (H)" onClick={() => setView("home")}>
+          <Home size={17} />
+        </TopButton>
+        <span className="ml-1 truncate font-medium">{current.name}</span>
         <span className="ml-2 shrink-0 text-neutral-500">
           {index + 1} / {files.length}
         </span>
         <div className="ml-auto flex items-center gap-1">
+          {sortSelect}
+          <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
           <TopButton title="Zoom out" onClick={() => setZoom((z) => Math.max(1, z / 1.2))}>
             <ZoomOut size={17} />
           </TopButton>
@@ -286,7 +439,7 @@ export default function App() {
       </div>
 
       <div
-        className="relative flex-1 overflow-hidden"
+        className="group relative flex-1 overflow-hidden"
         onWheel={onWheel}
         onMouseDown={onMouseDown}
         onMouseMove={onMouseMove}
@@ -342,14 +495,17 @@ export default function App() {
             }}
             onMouseLeave={() => setThumbTip(null)}
           >
-            <img
-              src={i === index ? src : fileUrl(f.path)}
-              alt={f.name}
-              loading="lazy"
-              decoding="async"
-              draggable={false}
-              className="h-full w-full rounded object-cover"
-            />
+            <div className="thumb-skeleton h-full w-full overflow-hidden rounded">
+              <img
+                src={i === index ? src : fileUrl(f.path)}
+                alt={f.name}
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                onLoad={(e) => e.currentTarget.parentElement?.classList.remove("thumb-skeleton")}
+                className="h-full w-full rounded object-cover"
+              />
+            </div>
           </button>
         ))}
       </div>
@@ -473,6 +629,79 @@ export default function App() {
   );
 }
 
+function DirCard(props: {
+  dir: string;
+  sort: SortKey;
+  onOpen: () => void;
+  onRemove: () => void;
+}) {
+  const [info, setInfo] = useState<{ thumb?: string; count: number } | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    listImages(props.dir)
+      .then((imgs) => {
+        if (!live) return;
+        const s = sortFiles(imgs, props.sort);
+        setInfo({ thumb: s[0] ? fileUrl(s[0].path) : undefined, count: s.length });
+        if (!s[0]) setReady(true);
+      })
+      .catch(() => {
+        if (live) {
+          setInfo({ count: 0 });
+          setReady(true);
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [props.dir, props.sort]);
+
+  return (
+    <button
+      onClick={props.onOpen}
+      className="group relative flex flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white text-left transition-all hover:-translate-y-0.5 hover:shadow-lg dark:border-neutral-800 dark:bg-neutral-900"
+    >
+      <div className={`relative aspect-video w-full ${ready ? "" : "thumb-skeleton"}`}>
+        {info?.thumb ? (
+          <img
+            src={info.thumb}
+            alt=""
+            decoding="async"
+            draggable={false}
+            onLoad={() => setReady(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          ready && (
+            <div className="flex h-full w-full items-center justify-center text-neutral-300 dark:text-neutral-600">
+              <ImageIcon size={32} />
+            </div>
+          )
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+        <span className="truncate text-sm font-medium" title={props.dir}>
+          {basename(props.dir)}
+        </span>
+        <span className="shrink-0 text-xs text-neutral-400">{info ? info.count : "…"}</span>
+      </div>
+      <span
+        role="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          props.onRemove();
+        }}
+        className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-white/90 opacity-0 backdrop-blur transition-opacity hover:bg-black/70 group-hover:opacity-100"
+        title="Remove from Home"
+      >
+        <X size={14} />
+      </span>
+    </button>
+  );
+}
+
 function MenuItem(props: {
   onClick: () => void;
   icon?: React.ReactNode;
@@ -522,7 +751,7 @@ function NavChevron(props: {
   return (
     <button
       onClick={props.onClick}
-      className={`absolute top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white/80 backdrop-blur transition-all hover:scale-110 hover:bg-black/70 hover:text-white active:scale-95 ${
+      className={`absolute top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white/80 opacity-0 backdrop-blur transition-all hover:scale-110 hover:bg-black/70 hover:text-white focus-visible:opacity-100 active:scale-95 group-hover:opacity-100 ${
         props.side === "left" ? "left-3" : "right-3"
       }`}
     >

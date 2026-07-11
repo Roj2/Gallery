@@ -113,6 +113,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
         use tauri::{Emitter, Manager};
         if let Some(w) = app.get_webview_window("main") {
+            let _ = w.unminimize();
+            let _ = w.show();
             let _ = w.set_focus();
         }
         if let Some(f) = args.get(1) {
