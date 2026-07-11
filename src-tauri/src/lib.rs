@@ -123,6 +123,25 @@ fn write_manifest(app: &tauri::AppHandle, entries: &[TrashEntry]) -> Result<(), 
     std::fs::write(&p, s).map_err(|e| e.to_string())
 }
 
+fn prefs_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("prefs.json"))
+}
+
+#[tauri::command]
+fn load_prefs(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(prefs_path(&app)?) {
+        Ok(s) => Ok(Some(s)),
+        Err(_) => Ok(None),
+    }
+}
+
+#[tauri::command]
+fn save_prefs(app: tauri::AppHandle, data: String) -> Result<(), String> {
+    std::fs::write(prefs_path(&app)?, data).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn trash_image(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let p = Path::new(&path);
@@ -286,6 +305,8 @@ pub fn run() {
             reveal_in_explorer,
             rename_file,
             open_with_dialog,
+            load_prefs,
+            save_prefs,
             trash_image,
             list_trash,
             restore_trash,

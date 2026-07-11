@@ -52,6 +52,19 @@ upgrade to windowed virtualization (render only the visible slice).
   remembered folders rather than indexing the whole disk — add a real library index only if
   a disk-wide photo view is actually needed.
 
+## Persistence — recents & favourites
+
+Moved off webview `localStorage` (which lives in the WebView2 cache folder and is wiped on
+uninstall) into `<appDataDir>/prefs.json`, managed by Rust `load_prefs`/`save_prefs`. This
+survives reinstalls far better and the same code path works on Android via `app_data_dir()`.
+The 24-item cap on recents was removed. On first run it migrates any old `localStorage`
+`recentDirs`/`favorites` so existing users don't lose data. Theme and sort stay in
+`localStorage` (cosmetic, and kept synchronous to avoid a theme flash on launch).
+
+Note: full survival across a Windows uninstall→reinstall depends on the NSIS uninstaller not
+deleting `%APPDATA%\com.roji.gallery`. If a clean reinstall still clears it, configure NSIS to
+preserve app data.
+
 ## Trash — app-managed, cross-platform
 
 Chosen over the OS Recycle Bin so the same code works on Windows now and Android later.

@@ -36,7 +36,9 @@ import {
   IMAGE_EXT_FILTER,
   listImages,
   listTrash,
+  loadPrefs,
   openWithDialog,
+  savePrefs,
   renameFile,
   restoreTrash,
   revealInExplorer,
@@ -115,20 +117,9 @@ export default function App() {
   const [files, setFiles] = useState<ImageFile[]>([]);
   const [dir, setDir] = useState("");
   const [index, setIndex] = useState(0);
-  const [recentDirs, setRecentDirs] = useState<string[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("recentDirs") || "[]");
-    } catch {
-      return [];
-    }
-  });
-  const [favorites, setFavorites] = useState<string[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("favorites") || "[]");
-    } catch {
-      return [];
-    }
-  });
+  const [recentDirs, setRecentDirs] = useState<string[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [hydrated, setHydrated] = useState(false);
   const [photos, setPhotos] = useState<ImageFile[] | null>(null);
   const [trashItems, setTrashItems] = useState<TrashEntry[] | null>(null);
   const [sort, setSort] = useState<SortKey>(
@@ -158,12 +149,7 @@ export default function App() {
   };
 
   const recordDir = useCallback((d: string) => {
-    setRecentDirs((prev) => {
-      const next = [d, ...prev.filter((x) => x !== d)].slice(0, 24);
-      localStorage.setItem("recentDirs", JSON.stringify(next));
-      return next;
-    });
-    localStorage.setItem("lastDir", d);
+    setRecentDirs((prev) => [d, ...prev.filter((x) => x !== d)]);
   }, []);
 
   const loadFile = useCallback(
@@ -197,19 +183,13 @@ export default function App() {
   );
 
   const removeRecent = useCallback((d: string) => {
-    setRecentDirs((prev) => {
-      const next = prev.filter((x) => x !== d);
-      localStorage.setItem("recentDirs", JSON.stringify(next));
-      return next;
-    });
+    setRecentDirs((prev) => prev.filter((x) => x !== d));
   }, []);
 
   const toggleFavorite = useCallback((path: string) => {
-    setFavorites((prev) => {
-      const next = prev.includes(path) ? prev.filter((p) => p !== path) : [path, ...prev];
-      localStorage.setItem("favorites", JSON.stringify(next));
-      return next;
-    });
+    setFavorites((prev) =>
+      prev.includes(path) ? prev.filter((p) => p !== path) : [path, ...prev]
+    );
   }, []);
 
   const doRestore = useCallback(async (id: string) => {
@@ -242,6 +222,33 @@ export default function App() {
       unlisten.then((fn) => fn());
     };
   }, [loadFile]);
+
+  useEffect(() => {
+    const readLegacy = (k: string) => {
+      try {
+        const v = JSON.parse(localStorage.getItem(k) || "[]");
+        return Array.isArray(v) ? (v as string[]) : [];
+      } catch {
+        return [];
+      }
+    };
+    loadPrefs().then((raw) => {
+      let p: { recentDirs?: string[]; favorites?: string[] } = {};
+      if (raw) {
+        try {
+          p = JSON.parse(raw);
+        } catch {}
+      }
+      setRecentDirs(Array.isArray(p.recentDirs) ? p.recentDirs : readLegacy("recentDirs"));
+      setFavorites(Array.isArray(p.favorites) ? p.favorites : readLegacy("favorites"));
+      setHydrated(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    savePrefs(JSON.stringify({ recentDirs, favorites }));
+  }, [hydrated, recentDirs, favorites]);
 
   useEffect(() => {
     curPathRef.current = files[index]?.path || "";

@@ -18,6 +18,8 @@ export const listTrash = () => invoke<TrashEntry[]>("list_trash");
 export const restoreTrash = (id: string) => invoke<string>("restore_trash", { id });
 export const deleteTrashItem = (id: string) => invoke("delete_trash_item", { id });
 export const emptyTrash = () => invoke("empty_trash");
+export const loadPrefs = () => invoke<string | null>("load_prefs");
+export const savePrefs = (data: string) => invoke("save_prefs", { data });
 export const getCliFile = () => invoke<string | null>("get_cli_file");
 export const revealInExplorer = (path: string) => invoke("reveal_in_explorer", { path });
 export const renameFile = (path: string, newName: string) =>
