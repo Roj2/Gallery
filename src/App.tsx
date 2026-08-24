@@ -74,6 +74,9 @@ const THUMB = 64;
 const STRIDE = 70;
 const STRIP_PAD = 8;
 const STRIP_BUFFER = 6;
+// Longer than the OS double-click threshold, so the second of two fast chevron clicks
+// cannot also register as a zoom gesture.
+const NAV_ZOOM_GUARD_MS = 500;
 
 function sortFiles(imgs: ImageFile[], sort: SortKey): ImageFile[] {
   const cmp = sort.startsWith("name")
@@ -133,6 +136,7 @@ export default function App() {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const lastNavRef = useRef(0);
   const stripRef = useRef<HTMLDivElement>(null);
   const sortRef = useRef(sort);
   const curPathRef = useRef("");
@@ -302,6 +306,12 @@ export default function App() {
     },
     [files.length]
   );
+
+  // The chevrons sit inside the zoom container, so a nav click has to mark itself as one.
+  const goByChevron = (delta: number) => {
+    lastNavRef.current = performance.now();
+    go(delta);
+  };
 
   const openPicker = useCallback(async () => {
     const f = await open({
@@ -641,7 +651,13 @@ export default function App() {
         onMouseMove={onMouseMove}
         onMouseUp={endDrag}
         onMouseLeave={endDrag}
-        onDoubleClick={() => (zoom === 1 ? setZoom(2.5) : resetView())}
+        onDoubleClick={() => {
+          // A chevron dblclick bubbles up here, and two fast clicks on different chevrons get
+          // retargeted here by the browser -- neither should zoom the image just navigated to.
+          if (performance.now() - lastNavRef.current < NAV_ZOOM_GUARD_MS) return;
+          if (zoom === 1) setZoom(2.5);
+          else resetView();
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           setMenu({ x: e.clientX, y: e.clientY });
@@ -659,12 +675,12 @@ export default function App() {
           }}
         />
         {index > 0 && (
-          <NavChevron side="left" onClick={() => go(-1)}>
+          <NavChevron side="left" onClick={() => goByChevron(-1)}>
             <ChevronLeft size={28} />
           </NavChevron>
         )}
         {index < files.length - 1 && (
-          <NavChevron side="right" onClick={() => go(1)}>
+          <NavChevron side="right" onClick={() => goByChevron(1)}>
             <ChevronRight size={28} />
           </NavChevron>
         )}
