@@ -77,6 +77,8 @@ const STRIP_BUFFER = 6;
 // Longer than the OS double-click threshold, so the second of two fast chevron clicks
 // cannot also register as a zoom gesture.
 const NAV_ZOOM_GUARD_MS = 500;
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 10;
 
 function sortFiles(imgs: ImageFile[], sort: SortKey): ImageFile[] {
   const cmp = sort.startsWith("name")
@@ -134,8 +136,11 @@ export default function App() {
   const [editing, setEditing] = useState(false);
   const [version, setVersion] = useState(0);
   const [zoom, setZoom] = useState(1);
+  const [zoomDraft, setZoomDraft] = useState<string | null>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const zoomEscRef = useRef(false);
+  const zoomAtOpenRef = useRef(1);
   const lastNavRef = useRef(0);
   const stripRef = useRef<HTMLDivElement>(null);
   const sortRef = useRef(sort);
@@ -148,8 +153,26 @@ export default function App() {
   const isFav = current ? favorites.includes(current.path) : false;
 
   const resetView = () => {
-    setZoom(1);
+    setZoom(MIN_ZOOM);
     setPan({ x: 0, y: 0 });
+    setZoomDraft(null);
+  };
+
+  const applyZoomPercent = (pct: number) => {
+    const nz = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, pct / 100));
+    setZoom(nz);
+    if (nz === MIN_ZOOM) setPan({ x: 0, y: 0 });
+  };
+
+  const commitZoomDraft = (raw: string) => {
+    const v = parseFloat(raw);
+    if (!Number.isNaN(v)) applyZoomPercent(v);
+    setZoomDraft(null);
+  };
+
+  const openZoomDraft = () => {
+    zoomAtOpenRef.current = zoom;
+    setZoomDraft(String(Math.round(zoom * 100)));
   };
 
   const recordDir = useCallback((d: string) => {
@@ -362,7 +385,7 @@ export default function App() {
   }, [current, renaming, loadFile]);
 
   useEffect(() => {
-    if (view !== "viewer" || editing || renaming !== null) return;
+    if (view !== "viewer" || editing || renaming !== null || zoomDraft !== null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft") go(-1);
       else if (e.key === "ArrowRight") go(1);
@@ -379,7 +402,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, editing, renaming, go, removeCurrent, openPicker, current, files.length, copyImage, toggleFavorite]);
+  }, [view, editing, renaming, zoomDraft, go, removeCurrent, openPicker, current, files.length, copyImage, toggleFavorite]);
 
   useEffect(() => {
     if (view !== "viewer") return;
@@ -421,14 +444,14 @@ export default function App() {
   const onWheel = (e: React.WheelEvent) => {
     const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
     setZoom((z) => {
-      const nz = Math.min(10, Math.max(1, z * factor));
-      if (nz === 1) setPan({ x: 0, y: 0 });
+      const nz = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z * factor));
+      if (nz === MIN_ZOOM) setPan({ x: 0, y: 0 });
       return nz;
     });
   };
 
   const onMouseDown = (e: React.MouseEvent) => {
-    if (zoom === 1) return;
+    if (zoom === MIN_ZOOM) return;
     dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
   };
   const onMouseMove = (e: React.MouseEvent) => {
@@ -613,13 +636,52 @@ export default function App() {
         <div className="ml-auto flex items-center gap-1">
           <Dropdown value={sort} options={SORT_OPTIONS} onChange={setSort} title="Sort order" />
           <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
-          <TopButton title="Zoom out" onClick={() => setZoom((z) => Math.max(1, z / 1.2))}>
+          <TopButton title="Zoom out" onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.2))}>
             <ZoomOut size={17} />
           </TopButton>
-          <span className="w-12 text-center text-xs text-neutral-400">
-            {Math.round(zoom * 100)}%
-          </span>
-          <TopButton title="Zoom in" onClick={() => setZoom((z) => Math.min(10, z * 1.2))}>
+          {zoomDraft === null ? (
+            <button
+              title="Set zoom level (%)"
+              onClick={openZoomDraft}
+              className="w-14 rounded py-0.5 text-center text-xs text-neutral-400 transition-colors hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-700 dark:hover:text-neutral-200"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+          ) : (
+            <input
+              autoFocus
+              value={zoomDraft}
+              inputMode="decimal"
+              aria-label="Zoom level in percent"
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => setZoomDraft(e.target.value)}
+              onBlur={() => {
+                // Escape already cleared the draft; do not let the trailing blur commit it.
+                if (zoomEscRef.current) zoomEscRef.current = false;
+                else commitZoomDraft(zoomDraft);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitZoomDraft(zoomDraft);
+                else if (e.key === "Escape") {
+                  zoomEscRef.current = true;
+                  setZoom(zoomAtOpenRef.current);
+                  setZoomDraft(null);
+                } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                  e.preventDefault();
+                  const base = parseFloat(zoomDraft);
+                  const from = Number.isNaN(base) ? Math.round(zoom * 100) : base;
+                  const next = Math.min(
+                    MAX_ZOOM * 100,
+                    Math.max(MIN_ZOOM * 100, from + (e.key === "ArrowUp" ? 1 : -1))
+                  );
+                  setZoomDraft(String(next));
+                  applyZoomPercent(next);
+                }
+              }}
+              className="w-14 rounded-md border border-neutral-300 bg-white py-0.5 text-center text-xs outline-none focus:border-fuchsia-400 dark:border-neutral-600 dark:bg-neutral-900 dark:focus:border-fuchsia-500"
+            />
+          )}
+          <TopButton title="Zoom in" onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.2))}>
             <ZoomIn size={17} />
           </TopButton>
           <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
@@ -655,14 +717,14 @@ export default function App() {
           // A chevron dblclick bubbles up here, and two fast clicks on different chevrons get
           // retargeted here by the browser -- neither should zoom the image just navigated to.
           if (performance.now() - lastNavRef.current < NAV_ZOOM_GUARD_MS) return;
-          if (zoom === 1) setZoom(2.5);
+          if (zoom === MIN_ZOOM) setZoom(2.5);
           else resetView();
         }}
         onContextMenu={(e) => {
           e.preventDefault();
           setMenu({ x: e.clientX, y: e.clientY });
         }}
-        style={{ cursor: zoom > 1 ? (dragRef.current ? "grabbing" : "grab") : "default" }}
+        style={{ cursor: zoom > MIN_ZOOM ? (dragRef.current ? "grabbing" : "grab") : "default" }}
       >
         <img
           src={src}
