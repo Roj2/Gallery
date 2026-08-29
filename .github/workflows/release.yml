@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version tag to publish (e.g. v0.1.1)"
+        description: "Release version tag to publish (e.g. v1.0.1)"
         required: true
-        default: "v0.1.1"
+        default: "v1.0.1"
   push:
     tags:
       - "v*"
@@ -43,6 +43,28 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Extract release notes
+        id: notes
+        shell: bash
+        env:
+          # Via env rather than inline ${{ }} so the dispatch input can't be spliced into the shell.
+          VERSION: ${{ github.event.inputs.version || github.ref_name }}
+        run: |
+          {
+            echo 'body<<CHANGELOG_EOF'
+            node scripts/changelog-section.mjs "$VERSION"
+            echo ""
+            echo "---"
+            echo ""
+            echo "Download an installer below and run it to install or update:"
+            echo "- **\`.msi\`** — Windows Installer package"
+            echo "- **\`.exe\`** (NSIS) — setup executable"
+            echo ""
+            echo "After installing, set Gallery as your default photo viewer in"
+            echo "Settings -> Apps -> Default apps."
+            echo 'CHANGELOG_EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build and publish release
         uses: tauri-apps/tauri-action@v0
         env:
@@ -51,14 +73,6 @@ jobs:
           # Manual runs use the typed version input; tag pushes use the tag name.
           tagName: ${{ github.event.inputs.version || github.ref_name }}
           releaseName: "Gallery ${{ github.event.inputs.version || github.ref_name }}"
-          releaseBody: |
-            Windows build of Gallery.
-
-            Download an installer below and run it to install or update:
-            - **`.msi`** — Windows Installer package
-            - **`.exe`** (NSIS) — setup executable
-
-            After installing, set Gallery as your default photo viewer in
-            Settings -> Apps -> Default apps.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false

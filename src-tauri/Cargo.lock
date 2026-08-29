@@ -1104,7 +1104,7 @@ dependencies = [
 
 [[package]]
 name = "gallery"
-version = "0.3.3"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "serde",

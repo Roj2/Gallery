@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
@@ -134,6 +135,7 @@ export default function App() {
   const [thumbTip, setThumbTip] = useState<{ name: string; x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [appVersion, setAppVersion] = useState("");
   const [version, setVersion] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [zoomDraft, setZoomDraft] = useState<string | null>(null);
@@ -280,6 +282,10 @@ export default function App() {
   useEffect(() => {
     curPathRef.current = files[index]?.path || "";
   }, [files, index]);
+
+  useEffect(() => {
+    getVersion().then(setAppVersion).catch(() => {});
+  }, []);
 
   useEffect(() => {
     sortRef.current = sort;
@@ -495,13 +501,18 @@ export default function App() {
 
     return (
       <div className="flex h-full flex-col">
-        <div className="flex items-center justify-end gap-1 px-3 py-2">
-          <TopButton title={`Theme: ${theme}`} onClick={cycle}>
-            <ThemeIcon size={17} />
-          </TopButton>
-          <TopButton title="Open image (O)" onClick={openPicker}>
-            <FolderOpen size={17} />
-          </TopButton>
+        <div className="flex items-center justify-between px-3 py-2">
+          <span className="pl-1 text-xs tabular-nums text-neutral-500 dark:text-neutral-400">
+            {appVersion && `v${appVersion}`}
+          </span>
+          <div className="flex items-center gap-1">
+            <TopButton title={`Theme: ${theme}`} onClick={cycle}>
+              <ThemeIcon size={17} />
+            </TopButton>
+            <TopButton title="Open image (O)" onClick={openPicker}>
+              <FolderOpen size={17} />
+            </TopButton>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4">

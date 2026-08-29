@@ -87,8 +87,18 @@ npx tauri icon src-tauri/app-icon.svg   # regenerate all platform icons
 node src-tauri/nsis/gen-images.mjs      # regenerate installer wizard BMPs
 ```
 
-Releases are automated too: pushing a `v*` tag (or running the **Release** workflow
-manually) builds and publishes both installers to a GitHub Release.
+## Cutting a release
+
+The version lives in `package.json` only — `tauri.conf.json` reads it from there, and
+`npm run bump` keeps the Rust manifests in step:
+
+```bash
+npm run bump 1.1.0     # updates package.json, Cargo.toml, Cargo.lock, opens a CHANGELOG section
+```
+
+Fill in the new `CHANGELOG.md` section, build and test the installer, then commit and
+push an annotated `v1.1.0` tag. The Release workflow builds both installers and uses
+that changelog section as the GitHub Release notes.
 
 ## Replace the stock Windows viewer
 
