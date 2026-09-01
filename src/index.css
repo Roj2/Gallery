@@ -155,16 +155,35 @@ html.dark .thumb-skeleton {
   }
 }
 
-.filmstrip::-webkit-scrollbar {
-  height: 6px;
+/* The track keeps its width at all times, so revealing the thumb never reflows the
+   content next to it. The transparent border keeps the painted thumb slim while the
+   scrollbar stays a wide enough target. `sb-visible` is set by src/scrollbar.ts: a
+   hover on the element itself would light the bar up the whole time the pointer is
+   anywhere in the content, and :hover on the thumb alone is nearly impossible to
+   hit while it is invisible. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
 }
-.filmstrip::-webkit-scrollbar-thumb {
-  background: #bbb;
-  border-radius: 3px;
-}
-html.dark .filmstrip::-webkit-scrollbar-thumb {
-  background: #444;
-}
-.filmstrip::-webkit-scrollbar-track {
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
   background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 9999px;
+}
+.sb-visible::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.32);
+}
+.sb-visible::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.5);
+}
+html.dark .sb-visible::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.28);
+}
+html.dark .sb-visible::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.45);
 }

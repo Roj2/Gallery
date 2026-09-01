@@ -767,7 +767,7 @@ export default function App() {
       <div
         ref={stripRef}
         onScroll={onStripScroll}
-        className="filmstrip shrink-0 overflow-x-auto overflow-y-hidden border-t border-neutral-200 bg-white/80 py-2 backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/80"
+        className="shrink-0 overflow-x-auto overflow-y-hidden border-t border-neutral-200 bg-white/80 py-2 backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/80"
       >
         <div style={{ position: "relative", width: stripTotal, height: THUMB }}>
           {stripWindow.map((f, k) => {

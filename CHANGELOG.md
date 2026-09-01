@@ -6,6 +6,23 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-09-02
+
+### Fixed
+
+- The window no longer dies with "This page is having a problem — Out of Memory" when it
+  is left open on a folder. While the viewer is showing a folder it re-reads that folder
+  every two seconds to notice new files, and every one of those checks was pinning a full
+  copy of the file list in memory — roughly half a megabyte per check on a folder of a few
+  thousand images. Left alone, the window ran out of memory after about five hours.
+
+### Changed
+
+- Scrollbars are slim throughout the app now, and stay invisible until the pointer moves
+  into the narrow strip they occupy — reading a folder is no longer done alongside a bar
+  parked on the edge of the screen. Only the filmstrip used to be styled, so the Home
+  screen still showed the wide Windows scrollbar with arrow buttons on it.
+
 ## [1.0.0] - 2026-08-30
 
 First release on the tidied-up versioning scheme. Feature-wise this is 0.3.3 plus the
