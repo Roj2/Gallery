@@ -6,6 +6,23 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-09-02
+
+### Fixed
+
+- Clicking the arrows to move through a folder no longer stutters. Two separate things
+  were causing it. The filmstrip along the bottom was loading every thumbnail at its
+  original size — a folder of 4K screenshots was decoding roughly 700 MB of image data to
+  fill a row of 60-pixel squares, which froze the window for up to four-tenths of a second
+  at a time. Thumbnails are now made once at the size they are shown at and kept on disk,
+  so opening the same folder again is instant.
+- The app no longer drops mouse clicks and key presses every couple of seconds in large
+  folders. While the viewer is open it re-reads the folder every two seconds to notice new
+  files, and that read was running on the same thread that receives input — on a folder of
+  about four thousand images it took roughly 70 milliseconds each time, and anything
+  clicked during it was swallowed. The read now happens off to the side, and it also stops
+  asking Windows for details it had already been given.
+
 ## [1.0.1] - 2026-09-02
 
 ### Fixed

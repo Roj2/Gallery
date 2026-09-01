@@ -41,6 +41,7 @@ import {
   openWithDialog,
   savePrefs,
   renameFile,
+  thumbnail,
   restoreTrash,
   revealInExplorer,
   trashImage,
@@ -80,6 +81,9 @@ const STRIP_BUFFER = 6;
 const NAV_ZOOM_GUARD_MS = 500;
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 10;
+// Twice the CSS box, so the cached copy still looks sharp on a HiDPI screen.
+const THUMB_PX = 128;
+const GRID_PX = 320;
 
 function sortFiles(imgs: ImageFile[], sort: SortKey): ImageFile[] {
   const cmp = sort.startsWith("name")
@@ -796,14 +800,11 @@ export default function App() {
                 onMouseLeave={() => setThumbTip(null)}
               >
                 <div className="thumb-skeleton h-full w-full overflow-hidden rounded">
-                  <img
-                    src={i === index ? src : fileUrl(f.path)}
+                  <Thumb
+                    path={f.path}
+                    size={THUMB_PX}
                     alt={f.name}
-                    decoding="async"
-                    draggable={false}
-                    onLoad={(e) =>
-                      e.currentTarget.parentElement?.classList.remove("thumb-skeleton")
-                    }
+                    bust={version}
                     className="h-full w-full rounded object-cover"
                   />
                 </div>
@@ -950,11 +951,15 @@ function DirCard(props: {
   useEffect(() => {
     let live = true;
     listImages(props.dir)
-      .then((imgs) => {
+      .then(async (imgs) => {
         if (!live) return;
         const s = sortFiles(imgs, props.sort);
         const bytes = imgs.reduce((a, f) => a + f.size, 0);
-        setInfo({ thumb: s[0] ? fileUrl(s[0].path) : undefined, count: s.length, bytes });
+        const cover = s[0]
+          ? fileUrl(await thumbnail(s[0].path, GRID_PX).catch(() => s[0].path))
+          : undefined;
+        if (!live) return;
+        setInfo({ thumb: cover, count: s.length, bytes });
         if (!s[0]) setReady(true);
       })
       .catch(() => {
@@ -1019,6 +1024,63 @@ function DirCard(props: {
   );
 }
 
+function Thumb(props: {
+  path: string;
+  size: number;
+  alt: string;
+  className: string;
+  bust?: number;
+}) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [src, setSrc] = useState("");
+  const [near, setNear] = useState(false);
+
+  // The Photos tab renders every image in every recent folder at once, so asking for a
+  // thumbnail on mount would queue thousands of decodes for cells nobody has scrolled to.
+  // This is what loading="lazy" used to do for us before the src became a generated file.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          setNear(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "300px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!near) return;
+    let live = true;
+    setSrc("");
+    thumbnail(props.path, props.size)
+      // SVG and AVIF have no decoder here, and an unreadable file should still try to paint.
+      .catch(() => props.path)
+      .then((p) => live && setSrc(fileUrl(p)));
+    return () => {
+      live = false;
+    };
+  }, [near, props.path, props.size, props.bust]);
+
+  return (
+    <img
+      ref={ref}
+      src={src || undefined}
+      // A src-less img paints its alt text, which would flash filenames across the grid.
+      alt={src ? props.alt : ""}
+      decoding="async"
+      draggable={false}
+      onLoad={(e) => e.currentTarget.parentElement?.classList.remove("thumb-skeleton")}
+      className={props.className}
+    />
+  );
+}
+
 function PhotoGrid(props: {
   items: { path: string; name: string }[];
   onOpen: (path: string) => void;
@@ -1032,13 +1094,10 @@ function PhotoGrid(props: {
           title={f.name}
           className="grid-item thumb-skeleton group relative aspect-square overflow-hidden rounded-lg"
         >
-          <img
-            src={fileUrl(f.path)}
+          <Thumb
+            path={f.path}
+            size={GRID_PX}
             alt={f.name}
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            onLoad={(e) => e.currentTarget.parentElement?.classList.remove("thumb-skeleton")}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
           />
         </button>
@@ -1060,13 +1119,10 @@ function TrashGrid(props: {
           title={e.name}
           className="grid-item thumb-skeleton group relative aspect-square overflow-hidden rounded-lg"
         >
-          <img
-            src={fileUrl(e.trashed_path)}
+          <Thumb
+            path={e.trashed_path}
+            size={GRID_PX}
             alt={e.name}
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            onLoad={(ev) => ev.currentTarget.parentElement?.classList.remove("thumb-skeleton")}
             className="h-full w-full object-cover"
           />
           <div className="absolute inset-0 flex items-center justify-center gap-2 bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">

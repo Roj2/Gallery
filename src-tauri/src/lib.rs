@@ -24,13 +24,18 @@ struct TrashEntry {
     trashed_path: String,
 }
 
-#[tauri::command]
+// Async so the 2s folder poll runs on the thread pool. A blocking command runs on the
+// main thread, which owns the window message queue -- a 4k-file folder took ~73ms there
+// and every poll tick swallowed that much mouse and key input.
+#[tauri::command(async)]
 fn list_images(dir: String) -> Result<Vec<ImageFile>, String> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(&dir).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let path = entry.path();
-        if !path.is_file() {
+        // file_type() reads what the directory scan already returned; is_file() would stat
+        // every entry again. Symlinks stay in, as they did before.
+        if entry.file_type().map(|t| t.is_dir()).unwrap_or(true) {
             continue;
         }
         let ext = path
@@ -57,6 +62,74 @@ fn list_images(dir: String) -> Result<Vec<ImageFile>, String> {
     }
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     Ok(out)
+}
+
+// Decoding a 4000px screenshot to paint a 64px filmstrip cell costs ~30MB of bitmap and a
+// few hundred ms of decode; a strip of them janked the window for whole frames at a time.
+// Downscale once here, cache on disk, and let the webview decode the small copy instead.
+// ponytail: the cache is never pruned. Entries average ~16KB, so it only matters for someone
+// who scrolls a five-figure library; add an age or size sweep on startup if that shows up.
+fn thumb_cache_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("thumbs");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+#[tauri::command(async)]
+fn thumbnail(app: tauri::AppHandle, path: String, size: u32) -> Result<String, String> {
+    use std::hash::{Hash, Hasher};
+
+    let src = Path::new(&path);
+    let meta = std::fs::metadata(src).map_err(|e| e.to_string())?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+
+    // Keying on mtime and length means an edited image gets a new cache entry for free.
+    // DefaultHasher is not stable across Rust releases, which only costs a regeneration.
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut h);
+    mtime.hash(&mut h);
+    meta.len().hash(&mut h);
+    size.hash(&mut h);
+    let out = thumb_cache_dir(&app)?.join(format!("{:016x}.png", h.finish()));
+    if out.is_file() {
+        return Ok(out.to_string_lossy().into_owned());
+    }
+
+    // ponytail: one decode at a time. Without it a filmstrip mounts 20+ cells at once and
+    // pins every core on first visit to a folder. Swap for a core-count semaphore if the
+    // first paint of a cold folder ever feels too slow.
+    static GEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    // The guard protects nothing but CPU, so a panicked decode must not poison every later
+    // call into permanently falling back to full-size images.
+    let _guard = GEN.lock().unwrap_or_else(|e| e.into_inner());
+    if out.is_file() {
+        return Ok(out.to_string_lossy().into_owned());
+    }
+
+    // Sniff the content rather than trust the extension: image::open() maps the extension to
+    // a decoder, and .jfif is not in that map even though the bytes are ordinary JPEG.
+    let img = image::ImageReader::open(src)
+        .map_err(|e| e.to_string())?
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?
+        .decode()
+        .map_err(|e| e.to_string())?;
+    // Write to a temp name first so a reader never picks up a half-written PNG.
+    let tmp = out.with_extension("part");
+    img.thumbnail(size, size)
+        .save_with_format(&tmp, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
+    Ok(out.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
@@ -311,6 +384,7 @@ pub fn run() {
     builder
         .invoke_handler(tauri::generate_handler![
             list_images,
+            thumbnail,
             save_image,
             get_cli_file,
             reveal_in_explorer,

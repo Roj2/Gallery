@@ -11,6 +11,8 @@ export type TrashEntry = {
 };
 
 export const listImages = (dir: string) => invoke<ImageFile[]>("list_images", { dir });
+export const thumbnail = (path: string, size: number) =>
+  invoke<string>("thumbnail", { path, size });
 export const saveImage = (path: string, base64Data: string) =>
   invoke("save_image", { path, base64Data });
 export const trashImage = (path: string) => invoke("trash_image", { path });
