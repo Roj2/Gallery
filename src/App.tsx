@@ -147,6 +147,8 @@ export default function App() {
   const stripRef = useRef<HTMLDivElement>(null);
   const sortRef = useRef(sort);
   const curPathRef = useRef("");
+  const filesRef = useRef<ImageFile[]>([]);
+  const indexRef = useRef(0);
   const [stripScroll, setStripScroll] = useState(0);
   const [stripW, setStripW] = useState(0);
   const scrollRaf = useRef(0);
@@ -280,6 +282,8 @@ export default function App() {
   }, [hydrated, recentDirs, favorites]);
 
   useEffect(() => {
+    filesRef.current = files;
+    indexRef.current = index;
     curPathRef.current = files[index]?.path || "";
   }, [files, index]);
 
@@ -435,17 +439,18 @@ export default function App() {
       const raw = await listImages(dir).catch(() => null);
       if (!raw) return;
       const imgs = sortFiles(raw, sortRef.current);
-      setFiles((prev) => {
-        if (prev.length === imgs.length && prev.every((p, i) => p.path === imgs[i].path))
-          return prev;
-        const curPath = prev[index]?.path;
-        const ni = imgs.findIndex((f) => f.path === curPath);
-        setIndex(ni >= 0 ? ni : Math.min(index, Math.max(0, imgs.length - 1)));
-        return imgs;
-      });
+      const prev = filesRef.current;
+      // Bail out here, not inside a setFiles updater. An updater that returns the
+      // previous value still queues an update whose closure pins this listing, and
+      // React only drains that queue on its next render — so an idle window grew by
+      // one whole listing every tick until the renderer hit V8's heap cap.
+      if (prev.length === imgs.length && prev.every((p, i) => p.path === imgs[i].path)) return;
+      const ni = imgs.findIndex((f) => f.path === curPathRef.current);
+      setFiles(imgs);
+      setIndex(ni >= 0 ? ni : Math.min(indexRef.current, Math.max(0, imgs.length - 1)));
     }, 2000);
     return () => clearInterval(t);
-  }, [view, dir, index, editing]);
+  }, [view, dir, editing]);
 
   const onWheel = (e: React.WheelEvent) => {
     const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
