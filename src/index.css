@@ -187,3 +187,28 @@ html.dark .sb-visible::-webkit-scrollbar-thumb {
 html.dark .sb-visible::-webkit-scrollbar-thumb:hover {
   background-color: rgba(255, 255, 255, 0.45);
 }
+
+/* Touch input, which in practice means the Android build. Hover is the desktop UI's main
+   affordance -- tap targets sized for a cursor, chevrons and tooltips that only appear on
+   hover -- and none of it survives a finger, so those cases are handled here rather than
+   branching the markup on platform. */
+@media (pointer: coarse) {
+  [data-tip] {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  /* A tap leaves :hover stuck on, which would pin the tooltip open over the image. */
+  [data-tip]:hover::after {
+    opacity: 0;
+  }
+  .nav-chevron {
+    opacity: 1;
+    padding: 12px;
+  }
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+}

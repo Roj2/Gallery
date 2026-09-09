@@ -1,7 +1,8 @@
 name: Release
 
 # Build and publish the Windows installers (.msi + NSIS .exe) to a GitHub
-# Release. During development we DON'T build on every push — only when we
+# Release, then attach the Android APK to that same release. During development we
+# DON'T build on every push — only when we
 # explicitly ask for it, either by:
 #   1. Manually: Actions -> Release -> "Run workflow", pick the branch and type
 #      the version (e.g. v0.1.1). tauri-action tags that commit and publishes.
@@ -21,7 +22,7 @@ permissions:
   contents: write # needed to create the release and upload installers
 
 jobs:
-  release:
+  windows:
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -57,11 +58,18 @@ jobs:
             echo "---"
             echo ""
             echo "Download an installer below and run it to install or update:"
+            echo "**Windows**"
             echo "- **\`.msi\`** — Windows Installer package"
             echo "- **\`.exe\`** (NSIS) — setup executable"
             echo ""
             echo "After installing, set Gallery as your default photo viewer in"
             echo "Settings -> Apps -> Default apps."
+            echo ""
+            echo "**Android** (arm64-v8a)"
+            echo "- **\`.apk\`** — sideload build; enable \"install unknown apps\" to install it."
+            echo ""
+            echo "On first launch Android asks for \"All files access\". Gallery needs it to find"
+            echo "your photos and to rename, edit or delete them in place."
             echo 'CHANGELOG_EOF'
           } >> "$GITHUB_OUTPUT"
 
@@ -76,3 +84,77 @@ jobs:
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
+
+  android:
+    # Runs after the Windows job because that one creates the release this APK uploads into.
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK
+        run: |
+          sdkmanager "ndk;26.3.11579264" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/26.3.11579264" >> $GITHUB_ENV
+          echo "NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> $GITHUB_ENV
+
+      - name: Setup Rust (Android target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Generate and patch the Android project
+        run: npm run android:prepare
+
+      - name: Build Android APK (release, arm64)
+        run: npx tauri android build --apk --target aarch64
+
+      - name: Sign APK
+        env:
+          # Via env rather than inline ${{ }} so the dispatch input cannot be spliced into
+          # the shell, matching how the Windows job handles the same value.
+          VERSION: ${{ github.event.inputs.version || github.ref_name }}
+        run: |
+          # Throwaway keystore: these APKs are sideloaded, never Play-published, so there is
+          # no upload identity to preserve. A release-to-release upgrade needs an uninstall.
+          KS="$RUNNER_TEMP/ci.jks"
+          keytool -genkeypair -keystore "$KS" -alias ci -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Gallery"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          UNSIGNED="$(find src-tauri/gen/android -path '*release*' -name '*.apk' ! -name '*-signed.apk' | head -1)"
+          [ -n "$UNSIGNED" ] || { echo "no release APK produced" >&2; exit 1; }
+          mkdir -p out
+          OUT="out/Gallery-${VERSION}-arm64.apk"
+          "$BT/zipalign" -f 4 "$UNSIGNED" "$OUT"
+          "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --ks-key-alias ci --key-pass pass:android "$OUT"
+          ls -la out
+
+      - name: Upload APK to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.version || github.ref_name }}
+          files: out/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

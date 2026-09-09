@@ -6,6 +6,26 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-09-09
+
+### Added
+
+- Gallery now builds and runs on Android, as a sideloadable arm64 APK alongside the
+  Windows installers. `npm run apk` produces one locally in `apk/`, and cutting a release
+  now attaches an APK to the GitHub Release next to the `.msi` and `.exe`.
+- On a phone the viewer is driven by touch: swipe left or right to move through a folder,
+  pinch to zoom, and drag to move around a zoomed photo. The arrows either side of the
+  image stay visible instead of waiting for a mouse to hover, and buttons are sized for a
+  fingertip rather than a cursor.
+- Android has no folder picker that gives back a real file path, so instead of asking you
+  to pick one Gallery scans the device for folders that actually contain photos and lists
+  them on Home. A rescan button re-runs it after you have taken new pictures.
+- Android asks for "All files access" on first launch. Gallery reads and writes your photos
+  by their real location on disk — that is what lets it rename, edit and delete them in
+  place — and that permission is the only way Android allows it. Until it is granted the
+  app shows a short screen explaining what to turn on, and picks up the change by itself
+  when you come back from Settings.
+
 ## [1.0.2] - 2026-09-02
 
 ### Fixed

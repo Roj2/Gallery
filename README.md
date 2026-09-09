@@ -3,7 +3,7 @@
 ![Gallery — photo viewer with filmstrip navigation and an annotation editor](docs/preview.png)
 
 A fast, local **photo viewer with a Messenger-style filmstrip and a built-in
-annotation editor** — Windows first, Android later. Open any image and browse its
+annotation editor** — on Windows and Android. Open any image and browse its
 whole folder with chevrons, arrow keys, or the thumbnail strip; press `E` to draw
 arrows, shapes, and text straight onto the photo, stamp the file's timestamp, then
 save at full resolution.
@@ -65,6 +65,11 @@ and the selected thumbnail.
   [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
   and [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)
   (preinstalled on Windows 11).
+- For the Android build only: a JDK 17, the Android SDK with **NDK** and
+  **build-tools**, and the Rust target `aarch64-linux-android`
+  (`rustup target add aarch64-linux-android`). Point `ANDROID_HOME` at the SDK —
+  the build script rejects a command-line-tools install that has no populated
+  `ndk/` and `build-tools/`.
 
 ## Run
 
@@ -87,6 +92,27 @@ npx tauri icon src-tauri/app-icon.svg   # regenerate all platform icons
 node src-tauri/nsis/gen-images.mjs      # regenerate installer wizard BMPs
 ```
 
+## Build an Android APK
+
+```bash
+npm run apk            # produces apk/Gallery-arm64.apk (release, arm64-v8a)
+```
+
+Run it from Git Bash. The script generates `src-tauri/gen/android` on first use,
+re-applies the launcher icons, storage permissions and `MainActivity` that
+`tauri android init` would otherwise overwrite, builds, then zipaligns and signs
+with a keystore it keeps at `apk/signing.jks`. That keystore is stable and
+gitignored, so rebuilds install straight over the previous one without an
+uninstall. `apk/` and `src-tauri/gen/android` are both build output and are not
+committed.
+
+Gallery addresses photos by absolute path — listing, renaming, trashing and
+writing an annotated copy back over the original — so on Android it asks for
+**All files access** on first launch. Until that is granted the app shows a
+permission screen instead of the gallery; it re-checks automatically when you
+return from Settings. This is why the APK is sideload-only and not a Play Store
+build.
+
 ## Cutting a release
 
 The version lives in `package.json` only — `tauri.conf.json` reads it from there, and
@@ -97,8 +123,11 @@ npm run bump 1.1.0     # updates package.json, Cargo.toml, Cargo.lock, opens a C
 ```
 
 Fill in the new `CHANGELOG.md` section, build and test the installer, then commit and
-push an annotated `v1.1.0` tag. The Release workflow builds both installers and uses
-that changelog section as the GitHub Release notes.
+push an annotated `v1.1.0` tag. The Release workflow runs two jobs: `windows` builds
+both installers and creates the GitHub Release using that changelog section as its
+notes, then `android` builds the arm64 APK and uploads it to the same release. The
+CI APK is signed with a throwaway keystore, so moving between released APKs needs an
+uninstall first — the locally built one does not.
 
 ## Replace the stock Windows viewer
 
@@ -109,7 +138,6 @@ opens (or focuses) the single Gallery window.
 
 ## Roadmap
 
-- 📱 **Android** — `tauri android init`; swap folder listing for media-store APIs, touch-first UI.
 - 🖼️ HEIC / TIFF via a Rust-side decode (`image` crate).
 - 📂 Notify-based file watching to replace the folder poll.
 - ⭐ Favorites / albums (the point at which SQLite earns its place).

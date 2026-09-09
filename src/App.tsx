@@ -18,6 +18,7 @@ import {
   Moon,
   Pencil,
   PenLine,
+  RefreshCw,
   RotateCcw,
   Star,
   Sun,
@@ -25,6 +26,7 @@ import {
   X,
   ZoomIn,
   ZoomOut,
+  type LucideIcon,
 } from "lucide-react";
 import {
   basename,
@@ -46,8 +48,12 @@ import {
   revealInExplorer,
   trashImage,
   type ImageFile,
+  scanImageFolders,
   type TrashEntry,
 } from "./api";
+import { usePlatform } from "./platform";
+import { useImageGestures } from "./gestures";
+import StorageGate from "./android/StorageGate";
 import { Dropdown, type DropdownOption } from "./Dropdown";
 import Editor from "./Editor";
 
@@ -147,6 +153,7 @@ export default function App() {
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const zoomEscRef = useRef(false);
   const zoomAtOpenRef = useRef(1);
+  const { isAndroid, storageGranted, refresh: refreshPlatform } = usePlatform();
   const lastNavRef = useRef(0);
   const stripRef = useRef<HTMLDivElement>(null);
   const sortRef = useRef(sort);
@@ -217,6 +224,19 @@ export default function App() {
     [recordDir]
   );
 
+  // Android has no folder picker that yields a real path -- the system picker hands back
+  // content:// URIs, which none of the path-based commands accept. Discovering the folders
+  // that actually hold images replaces it, seeded once so a folder the user removed from
+  // Home does not reappear on the next launch.
+  const rescanFolders = useCallback(async () => {
+    try {
+      setRecentDirs((await scanImageFolders()).map((f) => f.path));
+    } catch {
+      // Access can be revoked between launches; keep the existing list rather than
+      // blanking Home because one scan failed.
+    }
+  }, []);
+
   const removeRecent = useCallback((d: string) => {
     setRecentDirs((prev) => prev.filter((x) => x !== d));
   }, []);
@@ -284,6 +304,14 @@ export default function App() {
     if (!hydrated) return;
     savePrefs(JSON.stringify({ recentDirs, favorites }));
   }, [hydrated, recentDirs, favorites]);
+
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (!hydrated || !isAndroid || !storageGranted || seededRef.current) return;
+    if (recentDirs.length) return;
+    seededRef.current = true;
+    rescanFolders();
+  }, [hydrated, isAndroid, storageGranted, recentDirs.length, rescanFolders]);
 
   useEffect(() => {
     filesRef.current = files;
@@ -476,6 +504,21 @@ export default function App() {
   };
   const endDrag = () => (dragRef.current = null);
 
+  const gestures = useImageGestures({
+    enabled: isAndroid,
+    zoom,
+    minZoom: MIN_ZOOM,
+    maxZoom: MAX_ZOOM,
+    pan,
+    setZoom,
+    setPan,
+    onSwipe: go,
+  });
+
+  const openAction = isAndroid
+    ? { Icon: RefreshCw, label: "Scan for photos", title: "Rescan for photos", onClick: rescanFolders }
+    : { Icon: FolderOpen, label: "Open Image", title: "Open image (O)", onClick: openPicker };
+
   const src = current ? `${fileUrl(current.path)}?v=${version}` : "";
   const ThemeIcon = THEME_ICONS[theme];
 
@@ -495,6 +538,8 @@ export default function App() {
     stripFirst + Math.ceil((stripW || 900) / STRIDE) + STRIP_BUFFER * 2
   );
   const stripWindow = files.slice(stripFirst, stripLast);
+
+  if (isAndroid && !storageGranted) return <StorageGate onRetry={refreshPlatform} />;
 
   if (view === "home") {
     const showSort = homeTab === "folders" || homeTab === "photos";
@@ -518,8 +563,8 @@ export default function App() {
             <TopButton title={`Theme: ${theme}`} onClick={cycle}>
               <ThemeIcon size={17} />
             </TopButton>
-            <TopButton title="Open image (O)" onClick={openPicker}>
-              <FolderOpen size={17} />
+            <TopButton title={openAction.title} onClick={openAction.onClick}>
+              <openAction.Icon size={17} />
             </TopButton>
           </div>
         </div>
@@ -569,7 +614,7 @@ export default function App() {
                 ))}
               </div>
             ) : (
-              <EmptyHint onOpen={openPicker} label="No folders yet" />
+              <EmptyHint action={openAction} label="No folders yet" />
             ))}
 
           {homeTab === "photos" &&
@@ -578,7 +623,7 @@ export default function App() {
             ) : photos.length ? (
               <PhotoGrid items={sortFiles(photos, sort)} onOpen={loadFile} />
             ) : (
-              <EmptyHint onOpen={openPicker} label="No photos yet" />
+              <EmptyHint action={openAction} label="No photos yet" />
             ))}
 
           {homeTab === "favourites" &&
@@ -633,10 +678,10 @@ export default function App() {
             <Home size={18} /> Home
           </button>
           <button
-            onClick={openPicker}
+            onClick={openAction.onClick}
             className="grad flex items-center gap-2 rounded-lg px-4 py-2 font-medium text-white hover:brightness-110"
           >
-            <FolderOpen size={18} /> Open Image
+            <openAction.Icon size={18} /> {openAction.label}
           </button>
         </div>
       </div>
@@ -654,57 +699,61 @@ export default function App() {
           {index + 1} / {files.length}
         </span>
         <div className="ml-auto flex items-center gap-1">
-          <Dropdown value={sort} options={SORT_OPTIONS} onChange={setSort} title="Sort order" />
-          <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
-          <TopButton title="Zoom out" onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.2))}>
-            <ZoomOut size={17} />
-          </TopButton>
-          {zoomDraft === null ? (
-            <button
-              title="Set zoom level (%)"
-              onClick={openZoomDraft}
-              className="w-14 rounded py-0.5 text-center text-xs text-neutral-400 transition-colors hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-700 dark:hover:text-neutral-200"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-          ) : (
-            <input
-              autoFocus
-              value={zoomDraft}
-              inputMode="decimal"
-              aria-label="Zoom level in percent"
-              onFocus={(e) => e.currentTarget.select()}
-              onChange={(e) => setZoomDraft(e.target.value)}
-              onBlur={() => {
-                // Escape already cleared the draft; do not let the trailing blur commit it.
-                if (zoomEscRef.current) zoomEscRef.current = false;
-                else commitZoomDraft(zoomDraft);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") commitZoomDraft(zoomDraft);
-                else if (e.key === "Escape") {
-                  zoomEscRef.current = true;
-                  setZoom(zoomAtOpenRef.current);
-                  setZoomDraft(null);
-                } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-                  e.preventDefault();
-                  const base = parseFloat(zoomDraft);
-                  const from = Number.isNaN(base) ? Math.round(zoom * 100) : base;
-                  const next = Math.min(
-                    MAX_ZOOM * 100,
-                    Math.max(MIN_ZOOM * 100, from + (e.key === "ArrowUp" ? 1 : -1))
-                  );
-                  setZoomDraft(String(next));
-                  applyZoomPercent(next);
-                }
-              }}
-              className="w-14 rounded-md border border-neutral-300 bg-white py-0.5 text-center text-xs outline-none focus:border-fuchsia-400 dark:border-neutral-600 dark:bg-neutral-900 dark:focus:border-fuchsia-500"
-            />
+          {!isAndroid && (
+            <>
+              <Dropdown value={sort} options={SORT_OPTIONS} onChange={setSort} title="Sort order" />
+              <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
+              <TopButton title="Zoom out" onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.2))}>
+                <ZoomOut size={17} />
+              </TopButton>
+              {zoomDraft === null ? (
+                <button
+                  title="Set zoom level (%)"
+                  onClick={openZoomDraft}
+                  className="w-14 rounded py-0.5 text-center text-xs text-neutral-400 transition-colors hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-700 dark:hover:text-neutral-200"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+              ) : (
+                <input
+                  autoFocus
+                  value={zoomDraft}
+                  inputMode="decimal"
+                  aria-label="Zoom level in percent"
+                  onFocus={(e) => e.currentTarget.select()}
+                  onChange={(e) => setZoomDraft(e.target.value)}
+                  onBlur={() => {
+                    // Escape already cleared the draft; do not let the trailing blur commit it.
+                    if (zoomEscRef.current) zoomEscRef.current = false;
+                    else commitZoomDraft(zoomDraft);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") commitZoomDraft(zoomDraft);
+                    else if (e.key === "Escape") {
+                      zoomEscRef.current = true;
+                      setZoom(zoomAtOpenRef.current);
+                      setZoomDraft(null);
+                    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                      e.preventDefault();
+                      const base = parseFloat(zoomDraft);
+                      const from = Number.isNaN(base) ? Math.round(zoom * 100) : base;
+                      const next = Math.min(
+                        MAX_ZOOM * 100,
+                        Math.max(MIN_ZOOM * 100, from + (e.key === "ArrowUp" ? 1 : -1))
+                      );
+                      setZoomDraft(String(next));
+                      applyZoomPercent(next);
+                    }
+                  }}
+                  className="w-14 rounded-md border border-neutral-300 bg-white py-0.5 text-center text-xs outline-none focus:border-fuchsia-400 dark:border-neutral-600 dark:bg-neutral-900 dark:focus:border-fuchsia-500"
+                />
+              )}
+              <TopButton title="Zoom in" onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.2))}>
+                <ZoomIn size={17} />
+              </TopButton>
+              <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
+            </>
           )}
-          <TopButton title="Zoom in" onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.2))}>
-            <ZoomIn size={17} />
-          </TopButton>
-          <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
           <TopButton
             title={isFav ? "Unfavourite (F)" : "Favourite (F)"}
             onClick={() => toggleFavorite(current.path)}
@@ -714,9 +763,11 @@ export default function App() {
           <TopButton title={`Theme: ${theme}`} onClick={cycle}>
             <ThemeIcon size={17} />
           </TopButton>
-          <TopButton title="Open (O)" onClick={openPicker}>
-            <FolderOpen size={17} />
-          </TopButton>
+          {!isAndroid && (
+            <TopButton title="Open (O)" onClick={openPicker}>
+              <FolderOpen size={17} />
+            </TopButton>
+          )}
           <TopButton title="Edit (E)" onClick={() => setEditing(true)}>
             <Pencil size={17} />
           </TopButton>
@@ -728,6 +779,7 @@ export default function App() {
 
       <div
         className="group relative flex-1 overflow-hidden"
+        {...gestures}
         onWheel={onWheel}
         onMouseDown={onMouseDown}
         onMouseMove={onMouseMove}
@@ -744,7 +796,10 @@ export default function App() {
           e.preventDefault();
           setMenu({ x: e.clientX, y: e.clientY });
         }}
-        style={{ cursor: zoom > MIN_ZOOM ? (dragRef.current ? "grabbing" : "grab") : "default" }}
+        style={{
+          cursor: zoom > MIN_ZOOM ? (dragRef.current ? "grabbing" : "grab") : "default",
+          ...gestures.style,
+        }}
       >
         <img
           src={src}
@@ -848,9 +903,11 @@ export default function App() {
             <MenuItem icon={<Pencil size={14} />} onClick={() => setEditing(true)}>
               Edit
             </MenuItem>
-            <MenuItem icon={<Copy size={14} />} onClick={copyImage}>
-              Copy image
-            </MenuItem>
+            {!isAndroid && (
+              <MenuItem icon={<Copy size={14} />} onClick={copyImage}>
+                Copy image
+              </MenuItem>
+            )}
             <MenuSep />
             <MenuItem
               icon={<ClipboardCopy size={14} />}
@@ -864,12 +921,19 @@ export default function App() {
             >
               Copy folder path
             </MenuItem>
-            <MenuItem icon={<ExternalLink size={14} />} onClick={() => revealInExplorer(current.path)}>
-              Show in Explorer
-            </MenuItem>
-            <MenuItem icon={<AppWindow size={14} />} onClick={() => openWithDialog(current.path)}>
-              Open with…
-            </MenuItem>
+            {!isAndroid && (
+              <>
+                <MenuItem
+                  icon={<ExternalLink size={14} />}
+                  onClick={() => revealInExplorer(current.path)}
+                >
+                  Show in Explorer
+                </MenuItem>
+                <MenuItem icon={<AppWindow size={14} />} onClick={() => openWithDialog(current.path)}>
+                  Open with…
+                </MenuItem>
+              </>
+            )}
             <MenuSep />
             <MenuItem icon={<PenLine size={14} />} onClick={() => setRenaming(current.name)}>
               Rename
@@ -1147,16 +1211,18 @@ function TrashGrid(props: {
   );
 }
 
-function EmptyHint(props: { onOpen: () => void; label: string }) {
+type OpenAction = { Icon: LucideIcon; label: string; title: string; onClick: () => void };
+
+function EmptyHint(props: { action: OpenAction; label: string }) {
   return (
     <div className="flex flex-col items-center justify-center gap-4 py-16">
       <ImageIcon size={56} className="text-neutral-300 dark:text-neutral-600" />
       <p className="text-neutral-500 dark:text-neutral-400">{props.label}</p>
       <button
-        onClick={props.onOpen}
+        onClick={props.action.onClick}
         className="grad flex items-center gap-2 rounded-lg px-4 py-2 font-medium text-white hover:brightness-110"
       >
-        <FolderOpen size={18} /> Open Image
+        <props.action.Icon size={18} /> {props.action.label}
       </button>
     </div>
   );
@@ -1253,7 +1319,7 @@ function NavChevron(props: {
   return (
     <button
       onClick={props.onClick}
-      className={`absolute top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white/80 opacity-0 backdrop-blur transition-all hover:scale-110 hover:bg-black/70 hover:text-white focus-visible:opacity-100 active:scale-95 group-hover:opacity-100 ${
+      className={`nav-chevron absolute top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white/80 opacity-0 backdrop-blur transition-all hover:scale-110 hover:bg-black/70 hover:text-white focus-visible:opacity-100 active:scale-95 group-hover:opacity-100 ${
         props.side === "left" ? "left-3" : "right-3"
       }`}
     >

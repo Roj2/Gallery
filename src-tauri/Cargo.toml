@@ -1,6 +1,6 @@
 [package]
 name = "gallery"
-version = "1.0.2"
+version = "1.0.3"
 description = "Photo viewer with filmstrip navigation and annotation editor."
 authors = ["Roji <rogie@tacder.dev>"]
 edition = "2021"

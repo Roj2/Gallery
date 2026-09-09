@@ -6,6 +6,13 @@ const IMAGE_EXTS: &[&str] = &[
     "png", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif", "svg", "ico",
 ];
 
+fn is_image(path: &Path) -> bool {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some(e) => IMAGE_EXTS.contains(&e.to_lowercase().as_str()),
+        None => false,
+    }
+}
+
 #[derive(Serialize, Clone)]
 struct ImageFile {
     path: String,
@@ -38,11 +45,7 @@ fn list_images(dir: String) -> Result<Vec<ImageFile>, String> {
         if entry.file_type().map(|t| t.is_dir()).unwrap_or(true) {
             continue;
         }
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| e.to_lowercase());
-        if !matches!(&ext, Some(e) if IMAGE_EXTS.contains(&e.as_str())) {
+        if !is_image(&path) {
             continue;
         }
         let meta = entry.metadata().ok();
@@ -342,6 +345,105 @@ fn reveal_in_explorer(path: String) -> Result<(), String> {
     Ok(())
 }
 
+// Android hands every app the same shared-storage root; nothing under it is readable
+// without the "All files access" grant, so a plain read_dir doubles as the permission
+// probe and saves a JNI round trip just to call Environment.isExternalStorageManager().
+#[cfg(target_os = "android")]
+const ANDROID_STORAGE_ROOT: &str = "/storage/emulated/0";
+
+#[derive(Serialize)]
+struct PlatformInfo {
+    os: String,
+    storage_granted: bool,
+}
+
+#[tauri::command(async)]
+fn platform_info() -> PlatformInfo {
+    #[cfg(target_os = "android")]
+    let storage_granted = std::fs::read_dir(ANDROID_STORAGE_ROOT).is_ok();
+    #[cfg(not(target_os = "android"))]
+    let storage_granted = true;
+
+    PlatformInfo {
+        os: std::env::consts::OS.to_string(),
+        storage_granted,
+    }
+}
+
+#[derive(Serialize)]
+struct FolderEntry {
+    path: String,
+    name: String,
+    count: usize,
+}
+
+// Android has no folder picker that yields a real path -- the system picker returns
+// content:// URIs, which none of the path-based commands here can consume. So the
+// Folders tab is populated by walking shared storage instead of by asking the user.
+#[cfg(target_os = "android")]
+fn walk_image_folders(dir: &Path, depth: u32, out: &mut Vec<FolderEntry>) {
+    // Deep app-private trees under Android/ hold caches and thumbnails, never a user's
+    // photos, and walking them costs seconds on a full device.
+    const SKIP: &[&str] = &["Android", "LOST.DIR"];
+    const MAX_DEPTH: u32 = 5;
+    const MAX_FOLDERS: usize = 500;
+
+    if depth > MAX_DEPTH || out.len() >= MAX_FOLDERS {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+
+    let mut count = 0usize;
+    let mut subdirs = Vec::new();
+    for entry in entries.flatten() {
+        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        if is_dir {
+            if !SKIP.contains(&name.as_str()) {
+                subdirs.push(entry.path());
+            }
+            continue;
+        }
+        if is_image(&entry.path()) {
+            count += 1;
+        }
+    }
+
+    if count > 0 {
+        out.push(FolderEntry {
+            path: dir.to_string_lossy().into_owned(),
+            name: dir
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| dir.to_string_lossy().into_owned()),
+            count,
+        });
+    }
+    for sub in subdirs {
+        walk_image_folders(&sub, depth + 1, out);
+    }
+}
+
+#[tauri::command(async)]
+fn scan_image_folders() -> Result<Vec<FolderEntry>, String> {
+    #[cfg(target_os = "android")]
+    {
+        let root = Path::new(ANDROID_STORAGE_ROOT);
+        std::fs::read_dir(root).map_err(|_| "Storage permission not granted".to_string())?;
+        let mut out = Vec::new();
+        walk_image_folders(root, 0, &mut out);
+        out.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+        Ok(out)
+    }
+    #[cfg(not(target_os = "android"))]
+    Ok(Vec::new())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
@@ -396,7 +498,9 @@ pub fn run() {
             list_trash,
             restore_trash,
             delete_trash_item,
-            empty_trash
+            empty_trash,
+            platform_info,
+            scan_image_folders
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

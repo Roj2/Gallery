@@ -1,9 +1,9 @@
 {
   "name": "gallery",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "type": "module",
-  "description": "Photo viewer with filmstrip navigation and annotation editor (arrows, shapes, text, timestamps) — Tauri v2 + React.",
+  "description": "Photo viewer with filmstrip navigation and annotation editor (arrows, shapes, text, timestamps) \u2014 Tauri v2 + React.",
   "license": "MIT",
   "engines": {
     "node": ">=22"
@@ -13,7 +13,9 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "bump": "node scripts/bump.mjs"
+    "bump": "node scripts/bump.mjs",
+    "apk": "bash scripts/build-apk.sh",
+    "android:prepare": "bash scripts/android-prepare.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",
