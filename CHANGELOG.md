@@ -6,6 +6,37 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-09-12
+
+### Fixed
+
+- Thumbnails are no longer blurry on a phone. Gallery was making each one the size of its
+  cell in layout pixels, but a phone screen packs about three screen pixels into every one
+  of those, so every thumbnail was being stretched to roughly twice its real size before you
+  saw it. They are now made for the actual pixel density of the display, and sized to fill
+  their cell rather than to fit inside it — a 4:3 photo cropped into a square cell was only
+  ever covering three quarters of it. They are also scaled with a sharper filter and given a
+  light sharpening pass afterwards, so a thumbnail reads as crisply as the photo it stands
+  for, and the grids now measure their own cells instead of assuming a size, which keeps
+  them sharp in a maximised window on a wide monitor too. Existing thumbnails are remade
+  once, in the background, as you come across them.
+- The arrows either side of the photo no longer appear on Android. They sat exactly where a
+  swipe starts, so a swipe that began a little too close to the edge landed on an arrow
+  instead, and they covered part of the photo the whole time. Swiping and the filmstrip
+  already do the job on a phone.
+- Home no longer leaves a wider margin down the right-hand side than the left on Android.
+  Styling the scrollbar switches Chromium from an overlay scrollbar to one that takes up
+  room, so every scrolling area on the phone was quietly giving up ten pixels of its right
+  edge — and the same again off the bottom of the filmstrip — to a scrollbar that is never
+  drawn on a touchscreen. Touch now keeps Android's own scrollbars, which fade in over the
+  content and take no space.
+- The top bar is usable again on Android. Android 15 hands every app the whole screen,
+  status bar and gesture handle included, so the buttons along the top were sitting
+  underneath the status bar and taps meant for them were being swallowed. Gallery now reads
+  how much of the screen the system bars cover and keeps its own interface clear of them.
+- Tapping anything on Android responds immediately rather than after a short pause, which
+  was Chromium holding every tap back in case a second one arrived as a zoom.
+
 ## [1.0.3] - 2026-09-09
 
 ### Added

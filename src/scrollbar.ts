@@ -12,6 +12,11 @@ function scrollableAt(target: EventTarget | null) {
 }
 
 export function watchScrollbars() {
+  // Touch keeps the platform's own overlay scrollbars, so there is nothing to reveal -- and
+  // dragging a finger fires pointermove, which would walk the ancestor chain every frame of
+  // every scroll for a class that no rule reads.
+  if (!window.matchMedia("(pointer: fine)").matches) return;
+
   let shown: HTMLElement | null = null;
   let queued = false;
   let last: PointerEvent | null = null;

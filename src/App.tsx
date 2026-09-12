@@ -87,9 +87,19 @@ const STRIP_BUFFER = 6;
 const NAV_ZOOM_GUARD_MS = 500;
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 10;
-// Twice the CSS box, so the cached copy still looks sharp on a HiDPI screen.
-const THUMB_PX = 128;
-const GRID_PX = 320;
+// What a thumbnail has to cover is its cell in *device* pixels, not CSS pixels: a phone at
+// DPR 3 needs three times what a 100% Windows display does, and asking for the CSS size is
+// what made every thumbnail look soft on Android. Rounding to 32px steps keeps this to one
+// cache entry per call site instead of one per unusual DPR, and the cap bounds the cost on
+// a 4x display. Read once -- a window dragged to another monitor only means the next
+// thumbnail is requested at a stale size, which is invisible.
+const thumbPx = (cssBox: number) =>
+  Math.min(1024, Math.ceil((cssBox * Math.min(window.devicePixelRatio || 1, 3)) / 32) * 32);
+const THUMB_PX = thumbPx(THUMB);
+// Starting points for the grids until they have measured themselves: a phone at 3 columns
+// and a folder card at 2.
+const GRID_PX = thumbPx(125);
+const COVER_PX = thumbPx(185);
 
 function sortFiles(imgs: ImageFile[], sort: SortKey): ImageFile[] {
   const cmp = sort.startsWith("name")
@@ -154,6 +164,7 @@ export default function App() {
   const zoomEscRef = useRef(false);
   const zoomAtOpenRef = useRef(1);
   const { isAndroid, storageGranted, refresh: refreshPlatform } = usePlatform();
+  const [coverGridRef, coverPx] = useCellPx(COVER_PX);
   const lastNavRef = useRef(0);
   const stripRef = useRef<HTMLDivElement>(null);
   const sortRef = useRef(sort);
@@ -602,12 +613,16 @@ export default function App() {
 
           {homeTab === "folders" &&
             (recentDirs.length ? (
-              <div className="grid grid-cols-2 gap-x-3 gap-y-5 pb-8 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              <div
+                ref={coverGridRef}
+                className="grid grid-cols-2 gap-x-3 gap-y-5 pb-8 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+              >
                 {recentDirs.map((d) => (
                   <DirCard
                     key={d}
                     dir={d}
                     sort={sort}
+                    coverPx={coverPx}
                     onOpen={() => loadDir(d)}
                     onRemove={() => removeRecent(d)}
                   />
@@ -811,12 +826,15 @@ export default function App() {
             transition: dragRef.current ? "none" : "transform 120ms ease-out",
           }}
         />
-        {index > 0 && (
+        {/* Touch navigates by swiping, which is the same gesture these sit in the way of:
+            they cover the edges of the photo where a swipe starts, and a tap that was meant
+            as a swipe lands on one. The filmstrip below already shows where you are. */}
+        {!isAndroid && index > 0 && (
           <NavChevron side="left" onClick={() => goByChevron(-1)}>
             <ChevronLeft size={28} />
           </NavChevron>
         )}
-        {index < files.length - 1 && (
+        {!isAndroid && index < files.length - 1 && (
           <NavChevron side="right" onClick={() => goByChevron(1)}>
             <ChevronRight size={28} />
           </NavChevron>
@@ -1006,24 +1024,25 @@ export default function App() {
 function DirCard(props: {
   dir: string;
   sort: SortKey;
+  coverPx: number;
   onOpen: () => void;
   onRemove: () => void;
 }) {
-  const [info, setInfo] = useState<{ thumb?: string; count: number; bytes: number } | null>(null);
+  const [info, setInfo] = useState<{ cover?: string; count: number; bytes: number } | null>(null);
+  const [thumb, setThumb] = useState<string>();
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let live = true;
     listImages(props.dir)
-      .then(async (imgs) => {
+      .then((imgs) => {
         if (!live) return;
         const s = sortFiles(imgs, props.sort);
-        const bytes = imgs.reduce((a, f) => a + f.size, 0);
-        const cover = s[0]
-          ? fileUrl(await thumbnail(s[0].path, GRID_PX).catch(() => s[0].path))
-          : undefined;
-        if (!live) return;
-        setInfo({ thumb: cover, count: s.length, bytes });
+        setInfo({
+          cover: s[0]?.path,
+          count: s.length,
+          bytes: imgs.reduce((a, f) => a + f.size, 0),
+        });
         if (!s[0]) setReady(true);
       })
       .catch(() => {
@@ -1037,6 +1056,20 @@ function DirCard(props: {
     };
   }, [props.dir, props.sort]);
 
+  // Separate from the listing: the cover is re-fetched when the cards are resized past a
+  // size bucket, and re-reading every folder on disk to do it would be the expensive half.
+  const cover = info?.cover;
+  useEffect(() => {
+    if (!cover) return;
+    let live = true;
+    thumbnail(cover, props.coverPx)
+      .catch(() => cover)
+      .then((p) => live && setThumb(fileUrl(p)));
+    return () => {
+      live = false;
+    };
+  }, [cover, props.coverPx]);
+
   return (
     <button onClick={props.onOpen} className="group flex flex-col gap-2 text-left">
       <div
@@ -1044,9 +1077,9 @@ function DirCard(props: {
           ready ? "" : "thumb-skeleton"
         }`}
       >
-        {info?.thumb ? (
+        {thumb ? (
           <img
-            src={info.thumb}
+            src={thumb}
             alt=""
             decoding="async"
             draggable={false}
@@ -1121,7 +1154,10 @@ function Thumb(props: {
   useEffect(() => {
     if (!near) return;
     let live = true;
-    setSrc("");
+    // Deliberately not cleared first: size changes when the window is resized across a
+    // bucket, and blanking every cell to its skeleton while the new copies are fetched
+    // makes a drag-resize flash the whole grid. The old thumbnail stays until it is
+    // replaced, which is also what an edited image wants.
     thumbnail(props.path, props.size)
       // SVG and AVIF have no decoder here, and an unreadable file should still try to paint.
       .catch(() => props.path)
@@ -1145,12 +1181,41 @@ function Thumb(props: {
   );
 }
 
+// The grids hold their column count past the last breakpoint, so a cell is ~125px on a phone
+// and over 300px in a maximised window on a wide monitor -- no single constant is sharp at
+// both ends. The computed grid tracks are already the laid-out cell width, and thumbPx()
+// buckets the result, so dragging a window edge settles on a couple of cache entries rather
+// than one per pixel crossed.
+function useCellPx(initial: number) {
+  // A callback ref rather than useRef: the grids this measures mount and unmount with their
+  // tab, so an effect that read a ref once on mount would find nothing and never observe.
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [px, setPx] = useState(initial);
+  const ref = useCallback((node: HTMLDivElement | null) => setEl(node), []);
+  useEffect(() => {
+    if (!el) return;
+    const measure = () => {
+      const track = parseFloat(getComputedStyle(el).gridTemplateColumns);
+      if (track > 0) setPx(thumbPx(track));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [ref, px] as const;
+}
+
 function PhotoGrid(props: {
   items: { path: string; name: string }[];
   onOpen: (path: string) => void;
 }) {
+  const [ref, cellPx] = useCellPx(GRID_PX);
   return (
-    <div className="grid grid-cols-3 gap-1.5 pb-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+    <div
+      ref={ref}
+      className="grid grid-cols-3 gap-1.5 pb-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8"
+    >
       {props.items.map((f) => (
         <button
           key={f.path}
@@ -1160,7 +1225,7 @@ function PhotoGrid(props: {
         >
           <Thumb
             path={f.path}
-            size={GRID_PX}
+            size={cellPx}
             alt={f.name}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
           />
@@ -1175,8 +1240,12 @@ function TrashGrid(props: {
   onRestore: (id: string) => void;
   onDelete: (entry: TrashEntry) => void;
 }) {
+  const [ref, cellPx] = useCellPx(GRID_PX);
   return (
-    <div className="grid grid-cols-3 gap-1.5 pb-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+    <div
+      ref={ref}
+      className="grid grid-cols-3 gap-1.5 pb-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8"
+    >
       {props.items.map((e) => (
         <div
           key={e.id}
@@ -1185,7 +1254,7 @@ function TrashGrid(props: {
         >
           <Thumb
             path={e.trashed_path}
-            size={GRID_PX}
+            size={cellPx}
             alt={e.name}
             className="h-full w-full object-cover"
           />

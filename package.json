@@ -1,9 +1,9 @@
 {
   "name": "gallery",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "type": "module",
-  "description": "Photo viewer with filmstrip navigation and annotation editor (arrows, shapes, text, timestamps) \u2014 Tauri v2 + React.",
+  "description": "Photo viewer with filmstrip navigation and annotation editor (arrows, shapes, text, timestamps) — Tauri v2 + React.",
   "license": "MIT",
   "engines": {
     "node": ">=22"

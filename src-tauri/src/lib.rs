@@ -67,10 +67,14 @@ fn list_images(dir: String) -> Result<Vec<ImageFile>, String> {
     Ok(out)
 }
 
+// Bump whenever how a thumbnail is produced changes, or entries written by an older build
+// keep being served at whatever quality they were made with.
+const THUMB_REV: u32 = 2;
+
 // Decoding a 4000px screenshot to paint a 64px filmstrip cell costs ~30MB of bitmap and a
 // few hundred ms of decode; a strip of them janked the window for whole frames at a time.
 // Downscale once here, cache on disk, and let the webview decode the small copy instead.
-// ponytail: the cache is never pruned. Entries average ~16KB, so it only matters for someone
+// ponytail: the cache is never pruned. Entries run ~20-60KB, so it only matters for someone
 // who scrolls a five-figure library; add an age or size sweep on startup if that shows up.
 fn thumb_cache_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app
@@ -102,9 +106,13 @@ fn thumbnail(app: tauri::AppHandle, path: String, size: u32) -> Result<String, S
     mtime.hash(&mut h);
     meta.len().hash(&mut h);
     size.hash(&mut h);
-    let out = thumb_cache_dir(&app)?.join(format!("{:016x}.png", h.finish()));
-    if out.is_file() {
-        return Ok(out.to_string_lossy().into_owned());
+    THUMB_REV.hash(&mut h);
+    let stem = thumb_cache_dir(&app)?.join(format!("{:016x}", h.finish()));
+    // The extension depends on the source: opaque images become JPEG, anything with
+    // transparency stays PNG, and which one it was is only known after a decode.
+    let (jpg, png) = (stem.with_extension("jpg"), stem.with_extension("png"));
+    if let Some(hit) = [&jpg, &png].into_iter().find(|p| p.is_file()) {
+        return Ok(hit.to_string_lossy().into_owned());
     }
 
     // ponytail: one decode at a time. Without it a filmstrip mounts 20+ cells at once and
@@ -114,8 +122,8 @@ fn thumbnail(app: tauri::AppHandle, path: String, size: u32) -> Result<String, S
     // The guard protects nothing but CPU, so a panicked decode must not poison every later
     // call into permanently falling back to full-size images.
     let _guard = GEN.lock().unwrap_or_else(|e| e.into_inner());
-    if out.is_file() {
-        return Ok(out.to_string_lossy().into_owned());
+    if let Some(hit) = [&jpg, &png].into_iter().find(|p| p.is_file()) {
+        return Ok(hit.to_string_lossy().into_owned());
     }
 
     // Sniff the content rather than trust the extension: image::open() maps the extension to
@@ -126,11 +134,55 @@ fn thumbnail(app: tauri::AppHandle, path: String, size: u32) -> Result<String, S
         .map_err(|e| e.to_string())?
         .decode()
         .map_err(|e| e.to_string())?;
-    // Write to a temp name first so a reader never picks up a half-written PNG.
-    let tmp = out.with_extension("part");
-    img.thumbnail(size, size)
-        .save_with_format(&tmp, image::ImageFormat::Png)
-        .map_err(|e| e.to_string())?;
+
+    let (w, h) = (img.width(), img.height());
+    let has_alpha = img.color().has_alpha();
+    // Every caller paints these with object-cover into a square cell, so it is the *short*
+    // edge that has to reach the requested size. Fitting the long edge inside it, which is
+    // what thumbnail() does, leaves a 4:3 photo covering only three quarters of the cell and
+    // the webview upscaling the difference. The second term is the panorama guard: sizing a
+    // 8000x300 strip off its short edge would leave it full width, and a square cell only
+    // ever shows the middle of it anyway.
+    let (short, long) = (w.min(h), w.max(h));
+    let scale = (size as f32 / short as f32).min(size as f32 * 3.0 / long as f32);
+    let shrinking = scale < 1.0;
+    let small = if !shrinking {
+        img
+    } else {
+        let tw = ((w as f32 * scale).round() as u32).max(1);
+        let th = ((h as f32 * scale).round() as u32).max(1);
+        // Lanczos3 straight from a 4000px photo runs ~100ms. A cheap box pass down to twice
+        // the target first cuts that to ~65ms for the same result; prescaling closer than 2x
+        // is where the fast filter would start showing.
+        let pre = if w > tw * 2 { img.thumbnail(tw * 2, th * 2) } else { img };
+        pre.resize_exact(tw, th, image::imageops::FilterType::Lanczos3)
+    };
+    // Any downscale softens edges. A light unsharp pass is what keeps a thumbnail looking as
+    // crisp as the full-size photo next to it; much more than this and hard edges halo.
+    let out_img = if shrinking {
+        image::DynamicImage::ImageRgba8(image::imageops::unsharpen(&small, 0.7, 3))
+    } else {
+        small
+    };
+
+    // Write to a temp name first so a reader never picks up a half-written file.
+    let tmp = stem.with_extension("part");
+    let out = if has_alpha {
+        out_img
+            .save_with_format(&tmp, image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+        png
+    } else {
+        // PNG at these sizes runs 10-20x the bytes of a JPEG and costs the webview a slower
+        // decode per cell, which is the whole thing this cache exists to avoid.
+        let file = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+        let mut buf = std::io::BufWriter::new(file);
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 90)
+            .encode_image(&out_img.to_rgb8())
+            .map_err(|e| e.to_string())?;
+        buf.into_inner().map_err(|e| e.to_string())?;
+        jpg
+    };
     std::fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
     Ok(out.to_string_lossy().into_owned())
 }

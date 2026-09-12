@@ -160,32 +160,57 @@ html.dark .thumb-skeleton {
    scrollbar stays a wide enough target. `sb-visible` is set by src/scrollbar.ts: a
    hover on the element itself would light the bar up the whole time the pointer is
    anywhere in the content, and :hover on the thumb alone is nearly impossible to
-   hit while it is invisible. */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+   hit while it is invisible.
+
+   Pointer-gated, and that gate is load-bearing rather than cosmetic: styling
+   ::-webkit-scrollbar at all switches Chromium from overlay scrollbars to ones that take
+   layout space, so on a phone every scroller lost 10px off its right edge to an invisible
+   gutter and 10px off the bottom of the filmstrip. Touch keeps the platform's own
+   fading overlay bars, which is what that UI expects anyway. */
+@media (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    background-clip: padding-box;
+    border: 2px solid transparent;
+    border-radius: 9999px;
+  }
+  .sb-visible::-webkit-scrollbar-thumb {
+    background-color: rgba(0, 0, 0, 0.32);
+  }
+  .sb-visible::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(0, 0, 0, 0.5);
+  }
+  html.dark .sb-visible::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.28);
+  }
+  html.dark .sb-visible::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(255, 255, 255, 0.45);
+  }
 }
-::-webkit-scrollbar-track,
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background-color: transparent;
-  background-clip: padding-box;
-  border: 2px solid transparent;
-  border-radius: 9999px;
-}
-.sb-visible::-webkit-scrollbar-thumb {
-  background-color: rgba(0, 0, 0, 0.32);
-}
-.sb-visible::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(0, 0, 0, 0.5);
-}
-html.dark .sb-visible::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.28);
-}
-html.dark .sb-visible::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(255, 255, 255, 0.45);
+
+/* Android 15 forces every app edge to edge, so the webview is handed the whole screen and
+   the toolbars would otherwise sit under the status bar and the gesture handle -- visible,
+   but with their top half swallowing taps. env() alone is not enough: in a webview it only
+   reports display cutouts, so a phone with no punch-hole still reports 0 while its status
+   bar covers the chrome. MainActivity pushes the real window insets into the --inset-*
+   variables and env() stays as the fallback for whichever the other one misses.
+
+   Insetting #root rather than each bar keeps it to one rule that no Tailwind padding
+   utility can fight, and the strip of screen behind the system bars falls back to the
+   themed html background instead of a torn-looking half-covered toolbar. */
+#root {
+  padding-top: max(env(safe-area-inset-top), var(--inset-top, 0px));
+  padding-bottom: max(env(safe-area-inset-bottom), var(--inset-bottom, 0px));
+  padding-left: max(env(safe-area-inset-left), var(--inset-left, 0px));
+  padding-right: max(env(safe-area-inset-right), var(--inset-right, 0px));
 }
 
 /* Touch input, which in practice means the Android build. Hover is the desktop UI's main
@@ -210,5 +235,10 @@ html.dark .sb-visible::-webkit-scrollbar-thumb:hover {
   }
   * {
     -webkit-tap-highlight-color: transparent;
+  }
+  /* Drops the ~300ms wait Chromium holds every tap for in case a second one arrives as a
+     double-tap zoom. The viewer's own double-tap still fires; only the page zoom goes. */
+  html {
+    touch-action: manipulation;
   }
 }
