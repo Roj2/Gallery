@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -17,7 +18,33 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    onBackPressedDispatcher.addCallback(this, backCallback)
     requestAllFilesAccess()
+  }
+
+  // TauriActivity turns off Wry's own back handling, and nothing replaces it -- so a back
+  // press or the swipe-from-the-edge gesture went straight to the default and finished the
+  // activity, quitting the app from wherever the user was instead of stepping back out of
+  // the photo. The web layer owns the navigation stack, so it decides: __galleryBack closes
+  // whatever is open and answers true, and only when it has nothing left to close does the
+  // press fall through to Android and leave the app.
+  private val backCallback = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      val wv = webView
+      if (wv == null) return passThrough()
+      wv.evaluateJavascript("window.__galleryBack ? window.__galleryBack() : false") { handled ->
+        if (handled != "true") passThrough()
+      }
+    }
+
+    // Re-dispatched rather than finish()ed: back out of the launcher activity is supposed to
+    // send the task to the background, and killing it instead would make every return to
+    // Gallery a cold start. Disabled around the call so it does not answer its own press.
+    private fun passThrough() {
+      isEnabled = false
+      onBackPressedDispatcher.onBackPressed()
+      isEnabled = true
+    }
   }
 
   // Edge to edge hands the webview the whole screen, system bars included, so the web layer

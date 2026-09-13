@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   AppWindow,
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   ClipboardCopy,
@@ -52,7 +53,8 @@ import {
   type TrashEntry,
 } from "./api";
 import { usePlatform } from "./platform";
-import { useImageGestures } from "./gestures";
+import { GLIDE_EASE, GLIDE_MS, useImageGestures } from "./gestures";
+import { requestBack, useBackHandler } from "./back";
 import StorageGate from "./android/StorageGate";
 import { Dropdown, type DropdownOption } from "./Dropdown";
 import Editor from "./Editor";
@@ -87,6 +89,9 @@ const STRIP_BUFFER = 6;
 const NAV_ZOOM_GUARD_MS = 500;
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 10;
+// Breathing room between slides, so a swipe reads as two separate photos passing rather than
+// one wide image sliding across.
+const SLIDE_GAP = 24;
 // What a thumbnail has to cover is its cell in *device* pixels, not CSS pixels: a phone at
 // DPR 3 needs three times what a 100% Windows display does, and asking for the CSS size is
 // what made every thumbnail look soft on Android. Rounding to 32px steps keeps this to one
@@ -135,6 +140,7 @@ function useTheme() {
 }
 
 type HomeTab = "folders" | "photos" | "favourites" | "trash";
+const HOME_TAB_DEFAULT: HomeTab = "folders";
 
 export default function App() {
   const { theme, cycle } = useTheme();
@@ -165,6 +171,7 @@ export default function App() {
   const zoomAtOpenRef = useRef(1);
   const { isAndroid, storageGranted, refresh: refreshPlatform } = usePlatform();
   const [coverGridRef, coverPx] = useCellPx(COVER_PX);
+  const [stageRef, stageW] = useElementWidth();
   const lastNavRef = useRef(0);
   const stripRef = useRef<HTMLDivElement>(null);
   const sortRef = useRef(sort);
@@ -452,6 +459,7 @@ export default function App() {
       else if (e.key === "F2" && current) setRenaming(current.name);
       else if (e.ctrlKey && e.key.toLowerCase() === "c" && current) copyImage();
       else if (e.key === "Escape") resetView();
+      else if (e.key === "Backspace") requestBack();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -471,8 +479,11 @@ export default function App() {
   useEffect(() => {
     const el = stripRef.current;
     if (!el || !files.length) return;
-    const target = STRIP_PAD + index * STRIDE + THUMB / 2 - el.clientWidth / 2;
-    el.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+    const left = Math.max(0, STRIP_PAD + index * STRIDE + THUMB / 2 - el.clientWidth / 2);
+    // Smooth-scrolling across hundreds of thumbnails animates for seconds and lands long after
+    // the photo has changed; only the short hops of stepping through a folder are worth easing.
+    const behavior = Math.abs(left - el.scrollLeft) > el.clientWidth ? "auto" : "smooth";
+    el.scrollTo({ left, behavior });
   }, [index, files.length]);
 
   // ponytail: 2s dir poll; swap for a notify-based file watcher if folders get huge
@@ -521,17 +532,54 @@ export default function App() {
     minZoom: MIN_ZOOM,
     maxZoom: MAX_ZOOM,
     pan,
+    width: stageW || window.innerWidth,
+    canPrev: index > 0,
+    canNext: index < files.length - 1,
     setZoom,
     setPan,
     onSwipe: go,
+  });
+
+  // Android's back gesture and the toolbar button share one ladder: shed whatever is layered
+  // over the photo first, then the photo itself, then the tab. Returning false is what lets
+  // Android close the app, so only Home on its starting tab may do that. The editor registers
+  // its own handler, which runs ahead of this one while it is open.
+  useBackHandler(() => {
+    if (zoomDraft !== null) {
+      setZoom(zoomAtOpenRef.current);
+      setZoomDraft(null);
+      return true;
+    }
+    if (renaming !== null) {
+      setRenaming(null);
+      return true;
+    }
+    if (menu) {
+      setMenu(null);
+      return true;
+    }
+    if (view === "viewer") {
+      setView("home");
+      return true;
+    }
+    if (homeTab !== HOME_TAB_DEFAULT) {
+      setHomeTab(HOME_TAB_DEFAULT);
+      return true;
+    }
+    return false;
   });
 
   const openAction = isAndroid
     ? { Icon: RefreshCw, label: "Scan for photos", title: "Rescan for photos", onClick: rescanFolders }
     : { Icon: FolderOpen, label: "Open Image", title: "Open image (O)", onClick: openPicker };
 
-  const src = current ? `${fileUrl(current.path)}?v=${version}` : "";
   const ThemeIcon = THEME_ICONS[theme];
+  // The neighbours are mounted, not just prefetched: they are what a swipe drags into view,
+  // and having them already decoded is also what stops a chevron or arrow key from flashing
+  // an empty frame while the next photo is read off disk.
+  const slides = ([-1, 0, 1] as const)
+    .map((at) => ({ at, file: files[index + at] }))
+    .filter((s): s is { at: -1 | 0 | 1; file: ImageFile } => !!s.file);
 
   const onStripScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const left = e.currentTarget.scrollLeft;
@@ -706,6 +754,9 @@ export default function App() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-1 border-b border-neutral-200 bg-white/80 px-3 py-1.5 text-sm backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/80">
+        <TopButton title="Back (Backspace)" onClick={requestBack}>
+          <ArrowLeft size={17} />
+        </TopButton>
         <TopButton title="Home (H)" onClick={() => setView("home")}>
           <Home size={17} />
         </TopButton>
@@ -793,8 +844,9 @@ export default function App() {
       </div>
 
       <div
+        ref={stageRef}
         className="group relative flex-1 overflow-hidden"
-        {...gestures}
+        {...gestures.handlers}
         onWheel={onWheel}
         onMouseDown={onMouseDown}
         onMouseMove={onMouseMove}
@@ -813,19 +865,54 @@ export default function App() {
         }}
         style={{
           cursor: zoom > MIN_ZOOM ? (dragRef.current ? "grabbing" : "grab") : "default",
-          ...gestures.style,
+          ...gestures.handlers.style,
         }}
       >
-        <img
-          src={src}
-          alt={current.name}
-          draggable={false}
-          className="absolute inset-0 m-auto max-h-full max-w-full object-contain"
+        <div
+          className="absolute inset-0"
           style={{
-            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-            transition: dragRef.current ? "none" : "transform 120ms ease-out",
+            transform: `translate3d(${gestures.dx}px, 0, 0)`,
+            transition: gestures.gliding ? `transform ${GLIDE_MS}ms ${GLIDE_EASE}` : "none",
+            willChange: gestures.active || gestures.gliding ? "transform" : undefined,
           }}
-        />
+        >
+          {slides.map(({ at, file }) => (
+            <div
+              key={file.path}
+              className="absolute inset-0"
+              // The sign goes on the operator, not the operand: `calc(-100% + -24px)` is the
+              // kind of thing a parser is entitled to reject, and a rejected transform would
+              // drop the neighbour straight on top of the photo being viewed.
+              style={
+                at
+                  ? {
+                      transform: `translate3d(calc(${at * 100}% ${at < 0 ? "-" : "+"} ${SLIDE_GAP}px), 0, 0)`,
+                    }
+                  : undefined
+              }
+            >
+              <img
+                src={`${fileUrl(file.path)}?v=${version}`}
+                alt={at === 0 ? file.name : ""}
+                draggable={false}
+                decoding="async"
+                className="absolute inset-0 m-auto max-h-full max-w-full object-contain"
+                style={
+                  at === 0
+                    ? {
+                        transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                        // Easing a pinch is what made zooming feel like it was lagging behind
+                        // the fingers: every move queued a 120ms animation to a target the
+                        // next move had already replaced.
+                        transition:
+                          dragRef.current || gestures.active ? "none" : "transform 120ms ease-out",
+                      }
+                    : undefined
+                }
+              />
+            </div>
+          ))}
+        </div>
         {/* Touch navigates by swiping, which is the same gesture these sit in the way of:
             they cover the edges of the photo where a swipe starts, and a tap that was meant
             as a swipe lands on one. The filmstrip below already shows where you are. */}
@@ -1204,6 +1291,24 @@ function useCellPx(initial: number) {
     return () => ro.disconnect();
   }, [el]);
   return [ref, px] as const;
+}
+
+// The swipe has to know how far one slide is, and the stage is the flex remainder between the
+// toolbar and the filmstrip -- there is no constant for it. Callback ref for the same reason
+// useCellPx uses one: the stage unmounts with the viewer.
+function useElementWidth() {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [w, setW] = useState(0);
+  const ref = useCallback((node: HTMLDivElement | null) => setEl(node), []);
+  useEffect(() => {
+    if (!el) return;
+    const measure = () => setW(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [ref, w] as const;
 }
 
 function PhotoGrid(props: {

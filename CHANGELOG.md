@@ -6,6 +6,42 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-09-13
+
+### Added
+
+- A back button sits next to Home in the viewer's toolbar on both Windows and Android, and
+  Backspace does the same thing on a keyboard. It steps out of wherever you are one level at
+  a time rather than jumping straight home: it closes the rename box, the right-click menu or
+  the editor first, and only then leaves the photo.
+
+### Fixed
+
+- Android's back gesture works. Swiping back from a photo used to quit Gallery outright,
+  because Tauri turns off the webview's own back handling and nothing had replaced it, so the
+  gesture fell through to Android's default of closing the activity. Back now unwinds the same
+  ladder the new toolbar button uses — out of the editor, out of the photo, back to the
+  starting tab on Home — and only closes the app once there is genuinely nothing left to leave.
+  Backing out of Home sends Gallery to the background rather than killing it, so returning to
+  it is instant instead of a cold start.
+- Swiping between photos on Android follows your finger. The photo used to stay put until you
+  let go and then jump, with no sign that the swipe had registered; now the photos move with
+  the swipe, settle onto the next one when you release, and spring back if you change your
+  mind. A quick flick turns the page even if it was short, and at the first or last photo in a
+  folder the drag goes stiff instead of pulling in a blank panel.
+- Changing photo no longer shows an empty frame while the next one loads. Gallery only ever
+  held the photo you were looking at, so every step to the next one was a read off disk with
+  nothing on screen until it finished. The photos either side are now kept ready, which is
+  what makes the swipe possible and also what makes the arrow keys and the chevrons on Windows
+  respond immediately.
+- Pinching to zoom on Android no longer feels like it is lagging behind your fingers. Every
+  photo carried a short animation on its zoom, so each move of a pinch was starting a new
+  animation towards a target the next move had already replaced. The animation now steps aside
+  while you are touching the screen.
+- The filmstrip no longer scrolls for several seconds after a jump to the far end of a large
+  folder. It eased its way there at a fixed speed regardless of distance, arriving long after
+  the photo had changed; long jumps are now immediate and only short hops are animated.
+
 ## [1.0.4] - 2026-09-12
 
 ### Fixed

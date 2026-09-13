@@ -34,6 +34,7 @@ import {
   X,
 } from "lucide-react";
 import { dirname, fileUrl, saveImage, type ImageFile } from "./api";
+import { useBackHandler } from "./back";
 
 type Tool = "select" | "pen" | "arrow" | "rect" | "ellipse" | "text" | "crop";
 
@@ -434,13 +435,24 @@ export default function Editor(props: {
     if (!dirty || window.confirm("Discard your edits?")) onClose();
   }, [dirty, onClose]);
 
+  // Escape and Android's back gesture unwind the same ladder, innermost first, so neither
+  // throws away an in-progress crop or a whole editing session in one press.
+  const stepBack = useCallback(() => {
+    if (textInput) setTextInput(null);
+    else if (cropRect) setCropRect(null);
+    else if (selectedId) setSelectedId(null);
+    else close();
+  }, [textInput, cropRect, selectedId, close]);
+
+  useBackHandler(() => {
+    stepBack();
+    return true;
+  });
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (textInput) setTextInput(null);
-        else if (cropRect) setCropRect(null);
-        else if (selectedId) setSelectedId(null);
-        else close();
+        stepBack();
       } else if (e.ctrlKey && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -459,7 +471,7 @@ export default function Editor(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [textInput, cropRect, selectedId, close, doSave, shapes]);
+  }, [textInput, selectedId, stepBack, doSave, shapes]);
 
   const selectable = tool === "select";
   const renderShape = (s: Shape, isDraft = false) => {
