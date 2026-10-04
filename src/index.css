@@ -205,8 +205,12 @@ html.dark .thumb-skeleton {
 
    Insetting #root rather than each bar keeps it to one rule that no Tailwind padding
    utility can fight, and the strip of screen behind the system bars falls back to the
-   themed html background instead of a torn-looking half-covered toolbar. */
-#root {
+   themed html background instead of a torn-looking half-covered toolbar.
+
+   .app-insets is the same rule for anything positioned `fixed`, which is laid out against
+   the viewport and so escapes #root's padding entirely -- the editor being the one that does. */
+#root,
+.app-insets {
   padding-top: max(env(safe-area-inset-top), var(--inset-top, 0px));
   padding-bottom: max(env(safe-area-inset-bottom), var(--inset-bottom, 0px));
   padding-left: max(env(safe-area-inset-left), var(--inset-left, 0px));
@@ -240,5 +244,32 @@ html.dark .thumb-skeleton {
      double-tap zoom. The viewer's own double-tap still fires; only the page zoom goes. */
   html {
     touch-action: manipulation;
+  }
+
+  /* The editor's toolbar is a desktop strip of ~25 controls. Wrapped on a phone -- where the
+     44px tap target above makes each one wider still -- it folded into four or five rows that
+     grew and shrank as tools came and went, taking most of the screen and leaving the photo
+     whatever was left. One row that scrolls sideways keeps its height fixed and every control
+     reachable; the webview is already edge-to-edge, so nothing may depend on the viewport
+     being wide enough. */
+  .editor-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .editor-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+  /* Without this the controls are squeezed to fit instead of overflowing, which is the state
+     that had the colour swatches and the stroke slider collapsed into slivers. */
+  .editor-toolbar > * {
+    flex: none;
+  }
+  /* `ml-auto` cannot push the save group to the right edge of a track that is wider than the
+     screen, so it would sit immediately after the last tool. A fixed gap reads as a divider
+     and keeps Save and Cancel at a predictable spot at the end of the scroll. */
+  .editor-toolbar > .editor-toolbar-end {
+    margin-left: 0.5rem;
   }
 }

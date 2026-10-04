@@ -23,15 +23,20 @@ type GestureHandlers = {
   onTouchCancel?: () => void;
 };
 
-type Gestures = { dx: number; gliding: boolean; active: boolean; handlers: GestureHandlers };
+type Gestures = { active: boolean; handlers: GestureHandlers };
 
 /**
  * Touch handling for the viewer: pinch to zoom, drag to pan while zoomed, and a horizontal
- * swipe to change image while fitted. The swipe tracks the finger and hands back `dx` so the
- * caller can move the whole filmstrip of slides with it; `onSwipe` fires once the glide that
- * follows the release has landed, which is what makes the commit invisible. Mouse input keeps
- * its own handlers -- pointer events would unify them, but the existing wheel/drag/double-click
- * path is tuned and works.
+ * swipe to change image while fitted.
+ *
+ * The moving parts are written straight to the DOM through `trackRef` and `imageRef` rather
+ * than rendered from state. A touchmove arrives every frame, and re-rendering the viewer
+ * (three slides plus the filmstrip window) that often costs far more than the frame budget on
+ * an Android webview, so the photo fell behind the finger -- the stutter this replaces. React
+ * is only told about the gesture at its boundaries: once when it starts, once when it ends.
+ *
+ * Mouse input keeps its own handlers -- pointer events would unify them, but the existing
+ * wheel/drag/double-click path is tuned and works.
  */
 export function useImageGestures(opts: {
   enabled: boolean;
@@ -42,6 +47,8 @@ export function useImageGestures(opts: {
   width: number;
   canPrev: boolean;
   canNext: boolean;
+  trackRef: React.RefObject<HTMLElement | null>;
+  imageRef: React.RefObject<HTMLElement | null>;
   setZoom: (z: number) => void;
   setPan: (p: Pan) => void;
   onSwipe: (delta: number) => void;
@@ -55,53 +62,62 @@ export function useImageGestures(opts: {
     pan: Pan;
     touches: number;
   } | null>(null);
-  const [dx, setDx] = useState(0);
-  const [gliding, setGliding] = useState(false);
   const [active, setActive] = useState(false);
   const timer = useRef(0);
-  // Mirrored in a ref because the release runs in the same task as the last move, before
-  // React has re-rendered with it -- reading the state there would see the offset one move
-  // behind, and at the end of a fast swipe that is the difference between snapping back and
-  // being left mid-drag.
   const offset = useRef(0);
+  // The navigation a finished glide still owes, so a swipe that lands while the previous one
+  // is mid-flight can settle it instead of abandoning it.
+  const pending = useRef<(() => void) | null>(null);
+  // Zoom and pan reached during the current pinch. Pushed into React state once on release;
+  // committing per move is what put a render between the fingers and the photo.
+  const live = useRef<{ zoom: number; pan: Pan } | null>(null);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  if (!opts.enabled) return { dx: 0, gliding: false, active: false, handlers: {} };
+  if (!opts.enabled) return { active: false, handlers: {} };
 
   const spread = (t: React.TouchList) =>
     Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 
-  const move = (to: number) => {
+  const move = (to: number, glide = false) => {
     offset.current = to;
-    setDx(to);
+    const el = opts.trackRef.current;
+    if (!el) return;
+    el.style.transition = glide ? `transform ${GLIDE_MS}ms ${GLIDE_EASE}` : "none";
+    el.style.transform = `translate3d(${to}px, 0, 0)`;
   };
 
-  // One glide for both outcomes: `commit` is the navigation to run once the track has landed
-  // on the neighbouring slide, and is left out when the swipe is snapping back to where it
-  // started.
-  const glideTo = (to: number, commit?: () => void) => {
-    setGliding(true);
-    move(to);
+  // Drops the track back to rest and runs whatever navigation it was gliding towards. The
+  // order matters: the offset is already zero by the time React re-renders with the new
+  // index, so the slide that was next lands exactly where the track sits and nothing jumps.
+  const land = () => {
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      // Batched into one render, so the index moves in the same commit that drops the offset
-      // back to zero -- the slide that was next lands exactly where the track already sits.
-      commit?.();
-      setGliding(false);
-      move(0);
-    }, GLIDE_MS);
+    const commit = pending.current;
+    pending.current = null;
+    move(0);
+    const el = opts.trackRef.current;
+    if (el) el.style.willChange = "";
+    commit?.();
+  };
+
+  const glideTo = (to: number, commit?: () => void) => {
+    window.clearTimeout(timer.current);
+    pending.current = commit ?? null;
+    move(to, true);
+    timer.current = window.setTimeout(land, GLIDE_MS);
   };
 
   // A tap is a swipe of zero distance; gliding it back to where it already is would put a
   // 260ms transition on the stage for every tap on the photo.
   const settle = () => {
     if (offset.current) glideTo(0);
+    else {
+      const el = opts.trackRef.current;
+      if (el) el.style.willChange = "";
+    }
   };
 
   return {
-    dx,
-    gliding,
     active,
     handlers: {
       // touch-action:none stops the WebView from claiming the gesture as a scroll or page zoom
@@ -110,10 +126,17 @@ export function useImageGestures(opts: {
 
       onTouchStart: (e: React.TouchEvent) => {
         const t = e.touches;
-        // A second swipe landing mid-glide takes over from where the track already is.
-        window.clearTimeout(timer.current);
-        setGliding(false);
+        // Unconditional, because any glide still in flight has to be finished before a new
+        // drag starts: one carrying a navigation used to be dropped on the floor, leaving the
+        // track parked off-centre so a quick second swipe snapped backwards, and one springing
+        // back has already zeroed the offset but still has a timer that would fire mid-drag
+        // and yank the photo to centre for a frame. Landing it first is what makes browsing
+        // fast feel continuous.
+        land();
         setActive(true);
+        live.current = null;
+        const el = opts.trackRef.current;
+        if (el) el.style.willChange = "transform";
         start.current = {
           x: t[0].clientX,
           y: t[0].clientY,
@@ -130,15 +153,22 @@ export function useImageGestures(opts: {
         if (!s) return;
         const t = e.touches;
 
+        const paint = (zoom: number, pan: Pan) => {
+          live.current = { zoom, pan };
+          const el = opts.imageRef.current;
+          if (el) el.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`;
+        };
+
         if (t.length >= 2 && s.dist > 0) {
           const next = Math.min(opts.maxZoom, Math.max(opts.minZoom, (s.zoom * spread(t)) / s.dist));
-          opts.setZoom(next);
-          if (next === opts.minZoom) opts.setPan({ x: 0, y: 0 });
+          paint(next, next === opts.minZoom ? { x: 0, y: 0 } : live.current?.pan ?? s.pan);
           return;
         }
         if (t.length !== 1) return;
-        if (opts.zoom > opts.minZoom) {
-          opts.setPan({
+        // The gesture's own zoom, not React's: state is not updated until release, so reading
+        // opts.zoom here would still see the level the photo was at before the pinch started.
+        if ((live.current?.zoom ?? opts.zoom) > opts.minZoom) {
+          paint(live.current?.zoom ?? opts.zoom, {
             x: s.pan.x + (t[0].clientX - s.x),
             y: s.pan.y + (t[0].clientY - s.y),
           });
@@ -154,6 +184,12 @@ export function useImageGestures(opts: {
         const s = start.current;
         start.current = null;
         setActive(false);
+        const reached = live.current;
+        live.current = null;
+        if (reached) {
+          opts.setZoom(reached.zoom);
+          opts.setPan(reached.pan);
+        }
         // Only a clean one-finger gesture on an unzoomed image navigates; releasing one finger
         // of a pinch must not also count as a swipe.
         if (!s || s.touches !== 1 || s.zoom > opts.minZoom || e.touches.length > 0) return settle();
@@ -179,6 +215,12 @@ export function useImageGestures(opts: {
       onTouchCancel: () => {
         start.current = null;
         setActive(false);
+        const reached = live.current;
+        live.current = null;
+        if (reached) {
+          opts.setZoom(reached.zoom);
+          opts.setPan(reached.pan);
+        }
         settle();
       },
     },

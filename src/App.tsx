@@ -15,6 +15,7 @@ import {
   Heart,
   Home,
   Image as ImageIcon,
+  Info,
   Monitor,
   Moon,
   Pencil,
@@ -53,7 +54,7 @@ import {
   type TrashEntry,
 } from "./api";
 import { usePlatform } from "./platform";
-import { GLIDE_EASE, GLIDE_MS, useImageGestures } from "./gestures";
+import { useImageGestures } from "./gestures";
 import { requestBack, useBackHandler } from "./back";
 import StorageGate from "./android/StorageGate";
 import { Dropdown, type DropdownOption } from "./Dropdown";
@@ -162,6 +163,7 @@ export default function App() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [appVersion, setAppVersion] = useState("");
+  const [about, setAbout] = useState(false);
   const [version, setVersion] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [zoomDraft, setZoomDraft] = useState<string | null>(null);
@@ -174,6 +176,10 @@ export default function App() {
   const [stageRef, stageW] = useElementWidth();
   const lastNavRef = useRef(0);
   const stripRef = useRef<HTMLDivElement>(null);
+  // The swipe track and the photo inside it are moved by writing to these directly, not by
+  // rendering their transforms -- see useImageGestures.
+  const trackRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
   const sortRef = useRef(sort);
   const curPathRef = useRef("");
   const filesRef = useRef<ImageFile[]>([]);
@@ -535,6 +541,8 @@ export default function App() {
     width: stageW || window.innerWidth,
     canPrev: index > 0,
     canNext: index < files.length - 1,
+    trackRef,
+    imageRef,
     setZoom,
     setPan,
     onSwipe: go,
@@ -545,6 +553,10 @@ export default function App() {
   // Android close the app, so only Home on its starting tab may do that. The editor registers
   // its own handler, which runs ahead of this one while it is open.
   useBackHandler(() => {
+    if (about) {
+      setAbout(false);
+      return true;
+    }
     if (zoomDraft !== null) {
       setZoom(zoomAtOpenRef.current);
       setZoomDraft(null);
@@ -619,6 +631,9 @@ export default function App() {
             {appVersion && `v${appVersion}`}
           </span>
           <div className="flex items-center gap-1">
+            <TopButton title="About Gallery" onClick={() => setAbout(true)}>
+              <Info size={17} />
+            </TopButton>
             <TopButton title={`Theme: ${theme}`} onClick={cycle}>
               <ThemeIcon size={17} />
             </TopButton>
@@ -722,6 +737,8 @@ export default function App() {
             onClick={() => setHomeTab("folders")}
           />
         </div>
+
+        {about && <About version={appVersion} onClose={() => setAbout(false)} />}
       </div>
     );
   }
@@ -868,14 +885,7 @@ export default function App() {
           ...gestures.handlers.style,
         }}
       >
-        <div
-          className="absolute inset-0"
-          style={{
-            transform: `translate3d(${gestures.dx}px, 0, 0)`,
-            transition: gestures.gliding ? `transform ${GLIDE_MS}ms ${GLIDE_EASE}` : "none",
-            willChange: gestures.active || gestures.gliding ? "transform" : undefined,
-          }}
-        >
+        <div ref={trackRef} className="absolute inset-0">
           {slides.map(({ at, file }) => (
             <div
               key={file.path}
@@ -892,6 +902,7 @@ export default function App() {
               }
             >
               <img
+                ref={at === 0 ? imageRef : undefined}
                 src={`${fileUrl(file.path)}?v=${version}`}
                 alt={at === 0 ? file.name : ""}
                 draggable={false}
@@ -1467,6 +1478,72 @@ function MenuItem(props: {
 
 function MenuSep() {
   return <div className="my-1 h-px bg-neutral-200 dark:bg-neutral-700" />;
+}
+
+function About(props: { version: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && props.onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [props.onClose]);
+
+  return (
+    <div
+      onClick={props.onClose}
+      className="app-insets fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-6 backdrop-blur-sm"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm rounded-2xl border border-neutral-200 bg-white p-6 shadow-xl dark:border-neutral-800 dark:bg-neutral-900"
+      >
+        <div className="flex items-start gap-3">
+          <div className="grad flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white">
+            <ImageIcon size={24} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-semibold leading-tight">Gallery</h2>
+            <p className="text-xs tabular-nums text-neutral-500 dark:text-neutral-400">
+              {props.version ? `Version ${props.version}` : "Version unknown"}
+            </p>
+          </div>
+          <button
+            onClick={props.onClose}
+            data-tip="Close"
+            className="-mr-1 -mt-1 rounded-md p-1.5 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-black dark:hover:bg-neutral-700 dark:hover:text-white"
+          >
+            <X size={17} />
+          </button>
+        </div>
+
+        <p className="mt-4 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
+          A fast, local photo viewer with a filmstrip and a built-in annotation editor. Your
+          photos are read straight from your folders — nothing is uploaded, imported, or
+          catalogued anywhere.
+        </p>
+
+        <dl className="mt-5 space-y-2 border-t border-neutral-200 pt-4 text-sm dark:border-neutral-800">
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="text-neutral-500 dark:text-neutral-400">Made by</dt>
+            <dd className="font-medium">Roji</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="text-neutral-500 dark:text-neutral-400">Built with</dt>
+            <dd className="font-medium">Tauri v2 · React · Konva</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="text-neutral-500 dark:text-neutral-400">Licence</dt>
+            <dd className="font-medium">MIT</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="shrink-0 text-neutral-500 dark:text-neutral-400">Source</dt>
+            {/* Plain text, not a link: there is no opener plugin, and a webview has nowhere
+                to send a target=_blank on Android. */}
+            <dd className="select-text truncate font-medium">github.com/Roj2/gallery</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  );
 }
 
 function TopButton(props: {

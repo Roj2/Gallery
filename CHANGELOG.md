@@ -6,6 +6,32 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-10-04
+
+### Added
+
+- An info button on the Home screen opens an About panel naming Gallery, the version you are
+  running, and that Roji made it, alongside what it is built with and where the source lives.
+
+### Fixed
+
+- Swiping between photos on Android no longer stutters. The photo was being moved by
+  re-rendering the viewer on every touch event, which on a phone is far more work than fits in
+  a frame, so it fell behind the finger exactly while the finger was moving fastest. The swipe
+  now moves the photo directly and only tells the rest of the app once, when the gesture ends.
+  Pinching to zoom took the same route and gets the same benefit.
+- Swiping again before the previous photo had finished sliding into place no longer jumps
+  backwards. The second swipe used to throw away the navigation the first one was still
+  completing, leaving the photo parked off-centre; it now lands the first swipe and carries on,
+  so flicking quickly through a folder stays continuous.
+- The editor's toolbar on Android is usable again. It was a single desktop row of around
+  twenty-five controls that folded onto four or five lines on a phone, growing and shrinking as
+  tools came and went and squeezing the colours and the stroke slider into slivers; it is now
+  one row of fixed height that you scroll sideways.
+- The editor no longer opens underneath the status bar. It covers the whole screen rather than
+  sitting inside the app's layout, so it was missing the allowance the rest of Gallery makes for
+  Android's system bars and the top of its toolbar was being swallowed.
+
 ## [1.0.5] - 2026-09-13
 
 ### Added

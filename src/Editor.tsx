@@ -570,8 +570,8 @@ export default function Editor(props: {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-neutral-100 dark:bg-neutral-950">
-      <div className="flex flex-wrap items-center gap-1 border-b border-neutral-200 bg-white px-2 py-1.5 dark:border-neutral-800 dark:bg-neutral-900">
+    <div className="app-insets fixed inset-0 z-50 flex flex-col bg-neutral-100 dark:bg-neutral-950">
+      <div className="editor-toolbar flex shrink-0 flex-wrap items-center gap-1 border-b border-neutral-200 bg-white px-2 py-1.5 dark:border-neutral-800 dark:bg-neutral-900">
         <ToolBtn active={tool === "select"} title="Select / move" onClick={() => setTool("select")}>
           <MousePointer2 size={17} />
         </ToolBtn>
@@ -679,7 +679,7 @@ export default function Editor(props: {
           <Redo2 size={17} />
         </ToolBtn>
 
-        <div className="ml-auto flex items-center gap-1">
+        <div className="editor-toolbar-end ml-auto flex items-center gap-1">
           <button
             onClick={() => doSave(false)}
             disabled={saving}
