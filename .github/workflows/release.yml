@@ -106,6 +106,12 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The action's default package list still includes the obsolete `tools`, which Google
+          # dropped from the SDK repository. Newer sdkmanager builds exit 1 on a missing package
+          # instead of warning, which failed the v1.0.6 release. Everything else is installed
+          # by the next step.
+          packages: platform-tools
 
       - name: Install NDK
         run: |
