@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown } from "lucide-react";
+import { CaretDown, Check } from "@phosphor-icons/react";
 
 export type DropdownOption<T extends string> = { value: T; label: string };
 
@@ -66,12 +66,13 @@ export function Dropdown<T extends string>(props: {
         ref={btnRef}
         title={props.title}
         onClick={toggle}
-        className="flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white/70 px-2.5 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800/70 dark:text-neutral-200 dark:hover:bg-neutral-700"
+        className="flex h-8 items-center gap-1.5 rounded-lg bg-fill px-3 text-xs font-semibold text-ink transition-colors hover:bg-fill-strong"
       >
         <span>{selected?.label ?? ""}</span>
-        <ChevronDown
-          size={14}
-          className={`text-neutral-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+        <CaretDown
+          size={12}
+          weight="bold"
+          className={`text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`}
         />
       </button>
       {open &&
@@ -80,7 +81,7 @@ export function Dropdown<T extends string>(props: {
           <div
             ref={menuRef}
             style={menuStyle}
-            className="dropdown-menu min-w-[10rem] overflow-hidden rounded-xl border border-neutral-200 bg-white/95 p-1 text-xs shadow-xl backdrop-blur-md dark:border-neutral-700 dark:bg-neutral-800/95"
+            className="menu dropdown-menu min-w-[11rem] text-[13px]"
           >
             {props.options.map((o) => {
               const active = o.value === props.value;
@@ -91,14 +92,10 @@ export function Dropdown<T extends string>(props: {
                     props.onChange(o.value);
                     setOpen(false);
                   }}
-                  className={`flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
-                    active
-                      ? "bg-neutral-100 font-medium text-neutral-900 dark:bg-neutral-700 dark:text-white"
-                      : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-700/60"
-                  }`}
+                  className={`menu-item justify-between gap-3 ${active ? "font-semibold" : ""}`}
                 >
                   {o.label}
-                  {active && <Check size={13} className="text-fuchsia-500" />}
+                  {active && <Check size={14} weight="bold" />}
                 </button>
               );
             })}

@@ -14,25 +14,25 @@ import {
 import type Konva from "konva";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import {
+  ArrowArcLeft,
+  ArrowArcRight,
+  ArrowClockwise,
+  ArrowCounterClockwise,
   ArrowUpRight,
   Check,
   Circle,
   Clock,
   Crop,
-  FlipHorizontal2,
-  FlipVertical2,
-  MousePointer2,
-  Pencil,
-  Redo2,
-  RotateCcw,
-  RotateCw,
-  Save,
-  SaveAll,
+  Cursor,
+  FlipHorizontal,
+  FlipVertical,
+  FloppyDisk,
+  FloppyDiskBack,
+  PencilSimple,
   Square,
-  Type,
-  Undo2,
+  TextT,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import { dirname, fileUrl, saveImage, type ImageFile } from "./api";
 import { useBackHandler } from "./back";
 
@@ -570,13 +570,13 @@ export default function Editor(props: {
   };
 
   return (
-    <div className="app-insets fixed inset-0 z-50 flex flex-col bg-neutral-100 dark:bg-neutral-950">
-      <div className="editor-toolbar flex shrink-0 flex-wrap items-center gap-1 border-b border-neutral-200 bg-white px-2 py-1.5 dark:border-neutral-800 dark:bg-neutral-900">
+    <div className="app-insets fixed inset-0 z-50 flex flex-col bg-bg">
+      <div className="editor-toolbar bar flex shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1.5">
         <ToolBtn active={tool === "select"} title="Select / move" onClick={() => setTool("select")}>
-          <MousePointer2 size={17} />
+          <Cursor size={17} />
         </ToolBtn>
         <ToolBtn active={tool === "pen"} title="Draw" onClick={() => setTool("pen")}>
-          <Pencil size={17} />
+          <PencilSimple size={17} />
         </ToolBtn>
         <ToolBtn active={tool === "arrow"} title="Arrow" onClick={() => setTool("arrow")}>
           <ArrowUpRight size={17} />
@@ -588,25 +588,25 @@ export default function Editor(props: {
           <Circle size={17} />
         </ToolBtn>
         <ToolBtn active={tool === "text"} title="Text (click image to place)" onClick={() => setTool("text")}>
-          <Type size={17} />
+          <TextT size={17} />
         </ToolBtn>
         <ToolBtn active={false} title="Add timestamp" onClick={addTimestamp}>
           <Clock size={17} />
         </ToolBtn>
 
-        <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
+        <div className="mx-1 h-5 w-px bg-separator" />
 
         {COLORS.map((c) => (
           <button
             key={c}
             onClick={() => applyColor(c)}
-            className={`h-5 w-5 rounded-full border-2 transition-transform hover:scale-110 active:scale-95 ${color === c ? "scale-110 border-black dark:border-white" : "border-neutral-400 dark:border-neutral-600"}`}
+            className={`h-5 w-5 rounded-full border-2 transition-transform hover:scale-110 active:scale-95 ${color === c ? "scale-110 border-ink" : "border-separator"}`}
             style={{ background: c }}
           />
         ))}
         <label
           data-tip="Custom color"
-          className="relative h-5 w-5 cursor-pointer rounded-full border-2 border-neutral-400 transition-transform hover:scale-110 dark:border-neutral-600"
+          className="relative h-5 w-5 cursor-pointer rounded-full border-2 border-separator transition-transform hover:scale-110"
           style={{ background: "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}
         >
           <input
@@ -627,13 +627,13 @@ export default function Editor(props: {
           style={{ "--p": `${((width - 1) / 11) * 100}%` } as React.CSSProperties}
         />
 
-        <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
+        <div className="mx-1 h-5 w-px bg-separator" />
 
         <select
           value={font}
           onChange={(e) => applyFont(e.target.value)}
           data-tip="Font"
-          className="select h-7 w-32 rounded-md border border-neutral-300 bg-white px-2 text-xs text-neutral-700 outline-none transition-colors hover:border-neutral-400 focus:border-fuchsia-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:border-neutral-500 dark:focus:border-fuchsia-500"
+          className="select field h-7 w-32 rounded-lg px-2 text-xs"
           style={{ fontFamily: font }}
         >
           {fonts.map((f) => (
@@ -644,19 +644,19 @@ export default function Editor(props: {
         </select>
         <SizeInput value={fontSize} onCommit={applyFontSize} />
 
-        <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
+        <div className="mx-1 h-5 w-px bg-separator" />
 
         <ToolBtn active={false} title="Rotate left" onClick={() => rotate(-1)}>
-          <RotateCcw size={17} />
+          <ArrowCounterClockwise size={17} />
         </ToolBtn>
         <ToolBtn active={false} title="Rotate right" onClick={() => rotate(1)}>
-          <RotateCw size={17} />
+          <ArrowClockwise size={17} />
         </ToolBtn>
         <ToolBtn active={false} title="Flip horizontal" onClick={() => flip(true)}>
-          <FlipHorizontal2 size={17} />
+          <FlipHorizontal size={17} />
         </ToolBtn>
         <ToolBtn active={false} title="Flip vertical" onClick={() => flip(false)}>
-          <FlipVertical2 size={17} />
+          <FlipVertical size={17} />
         </ToolBtn>
         <ToolBtn active={tool === "crop"} title="Crop (drag a region)" onClick={() => setTool("crop")}>
           <Crop size={17} />
@@ -664,36 +664,36 @@ export default function Editor(props: {
         {cropRect && (
           <button
             onClick={applyCrop}
-            className="grad flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-white transition-all hover:brightness-110 active:scale-95"
+            className="btn btn-accent h-7 gap-1 rounded-lg px-2.5 text-xs"
           >
             <Check size={14} /> Apply crop
           </button>
         )}
 
-        <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
+        <div className="mx-1 h-5 w-px bg-separator" />
 
         <ToolBtn active={false} title="Undo (Ctrl+Z)" onClick={undo}>
-          <Undo2 size={17} />
+          <ArrowArcLeft size={17} />
         </ToolBtn>
         <ToolBtn active={false} title="Redo (Ctrl+Y)" onClick={redo}>
-          <Redo2 size={17} />
+          <ArrowArcRight size={17} />
         </ToolBtn>
 
         <div className="editor-toolbar-end ml-auto flex items-center gap-1">
           <button
             onClick={() => doSave(false)}
             disabled={saving}
-            className="grad flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-white transition-all hover:brightness-110 active:scale-95 disabled:opacity-50"
+            className="btn btn-accent h-8 gap-1.5 px-3"
           >
-            <Save size={15} /> Save
+            <FloppyDisk size={15} /> Save
           </button>
           <button
             onClick={() => doSave(true)}
             disabled={saving}
-            className="flex items-center gap-1.5 rounded-md bg-neutral-200 px-3 py-1.5 text-sm font-medium text-neutral-800 transition-all hover:bg-neutral-300 active:scale-95 disabled:opacity-50 dark:bg-neutral-700 dark:text-white dark:hover:bg-neutral-600"
+            className="btn btn-gray h-8 gap-1.5 px-3"
             title="Save as…"
           >
-            <SaveAll size={15} /> Save As
+            <FloppyDiskBack size={15} /> Save As
           </button>
           <ToolBtn active={false} title="Close (Esc)" onClick={close}>
             <X size={17} />
@@ -774,7 +774,7 @@ export default function Editor(props: {
             )}
           </div>
         )}
-        {!base && <p className="text-neutral-500">Loading…</p>}
+        {!base && <p className="text-muted">Loading…</p>}
       </div>
     </div>
   );
@@ -808,7 +808,7 @@ function SizeInput(props: { value: number; onCommit: (n: number) => void }) {
         e.stopPropagation();
       }}
       data-tip="Text size"
-      className="ninput h-7 w-12 rounded-md border border-neutral-300 bg-white px-1.5 text-center text-xs text-neutral-700 outline-none transition-colors hover:border-neutral-400 focus:border-fuchsia-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:border-neutral-500 dark:focus:border-fuchsia-500"
+      className="ninput field h-7 w-12 rounded-lg px-1.5 text-center text-xs"
     />
   );
 }
@@ -823,11 +823,7 @@ function ToolBtn(props: {
     <button
       data-tip={props.title}
       onClick={props.onClick}
-      className={`rounded-md p-1.5 transition-all active:scale-90 ${
-        props.active
-          ? "grad text-white"
-          : "text-neutral-600 hover:bg-neutral-200 hover:text-black dark:text-neutral-300 dark:hover:bg-neutral-700 dark:hover:text-white"
-      }`}
+      className={`icon-btn ${props.active ? "grad !text-white" : ""}`}
     >
       {props.children}
     </button>

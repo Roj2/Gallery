@@ -5,11 +5,18 @@ import "./index.css";
 import { watchScrollbars } from "./scrollbar";
 import { installAndroidBack } from "./back";
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+function start() {
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  );
+  watchScrollbars();
+  installAndroidBack();
+}
 
-watchScrollbars();
-installAndroidBack();
+if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) {
+  import("./dev/browserPreview").then(start);
+} else {
+  start();
+}

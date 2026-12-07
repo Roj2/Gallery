@@ -4,32 +4,32 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   AppWindow,
+  ArrowClockwise,
+  ArrowCounterClockwise,
   ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  ClipboardCopy,
+  ArrowSquareOut,
+  CaretLeft,
+  CaretRight,
+  ClipboardText,
   Copy,
-  ExternalLink,
   Folder,
   FolderOpen,
   Heart,
-  Home,
+  House,
   Image as ImageIcon,
   Info,
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
   Monitor,
   Moon,
-  Pencil,
-  PenLine,
-  RefreshCw,
-  RotateCcw,
+  PencilSimple,
+  PencilSimpleLine,
   Star,
   Sun,
-  Trash2,
+  Trash,
   X,
-  ZoomIn,
-  ZoomOut,
-  type LucideIcon,
-} from "lucide-react";
+  type Icon,
+} from "@phosphor-icons/react";
 import {
   basename,
   deleteTrashItem,
@@ -582,7 +582,7 @@ export default function App() {
   });
 
   const openAction = isAndroid
-    ? { Icon: RefreshCw, label: "Scan for photos", title: "Rescan for photos", onClick: rescanFolders }
+    ? { Icon: ArrowClockwise, label: "Scan for photos", title: "Rescan for photos", onClick: rescanFolders }
     : { Icon: FolderOpen, label: "Open Image", title: "Open image (O)", onClick: openPicker };
 
   const ThemeIcon = THEME_ICONS[theme];
@@ -627,7 +627,7 @@ export default function App() {
     return (
       <div className="flex h-full flex-col">
         <div className="flex items-center justify-between px-3 py-2">
-          <span className="pl-1 text-xs tabular-nums text-neutral-500 dark:text-neutral-400">
+          <span className="pl-1 text-xs tabular-nums text-muted">
             {appVersion && `v${appVersion}`}
           </span>
           <div className="flex items-center gap-1">
@@ -646,28 +646,34 @@ export default function App() {
         <div className="flex-1 overflow-y-auto px-4">
           <div className="grid grid-cols-2 gap-3 pt-1">
             <Pill
+              touch={isAndroid}
               active={homeTab === "favourites"}
-              icon={<Star size={18} className={homeTab === "favourites" ? "fill-current" : ""} />}
+              icon={<Star size={18} weight={homeTab === "favourites" ? "fill" : "regular"} />}
               label="Favourites"
               onClick={() => setHomeTab("favourites")}
             />
             <Pill
+              touch={isAndroid}
               active={homeTab === "trash"}
-              icon={<Trash2 size={18} />}
+              icon={<Trash size={18} />}
               label="Trash"
               onClick={() => setHomeTab("trash")}
             />
           </div>
 
-          <div className="flex items-center justify-between py-3">
-            <span className="text-lg font-semibold">{label}</span>
+          <div
+            className={`flex justify-between gap-3 ${
+              isAndroid ? "items-end pb-3 pt-6" : "items-center py-3"
+            }`}
+          >
+            <h1 className={isAndroid ? "large-title" : "text-lg font-semibold"}>{label}</h1>
             {showSort && (
               <Dropdown value={sort} options={SORT_OPTIONS} onChange={setSort} title="Sort order" />
             )}
             {homeTab === "trash" && trashItems && trashItems.length > 0 && (
               <button
                 onClick={doEmptyTrash}
-                className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-500/10"
+                className="btn btn-danger h-8 px-3 text-xs"
               >
                 Empty trash
               </button>
@@ -697,7 +703,7 @@ export default function App() {
 
           {homeTab === "photos" &&
             (photos === null ? (
-              <p className="py-16 text-center text-sm text-neutral-400">Loading…</p>
+              <p className="py-16 text-center text-sm text-muted">Loading…</p>
             ) : photos.length ? (
               <PhotoGrid items={sortFiles(photos, sort)} onOpen={loadFile} />
             ) : (
@@ -708,29 +714,31 @@ export default function App() {
             (favItems.length ? (
               <PhotoGrid items={favItems} onOpen={loadFile} />
             ) : (
-              <p className="py-16 text-center text-sm text-neutral-400">
+              <p className="py-16 text-center text-sm text-muted">
                 No favourites yet — press the heart on an image.
               </p>
             ))}
 
           {homeTab === "trash" &&
             (trashItems === null ? (
-              <p className="py-16 text-center text-sm text-neutral-400">Loading…</p>
+              <p className="py-16 text-center text-sm text-muted">Loading…</p>
             ) : trashItems.length ? (
               <TrashGrid items={trashItems} onRestore={doRestore} onDelete={doDeletePermanent} />
             ) : (
-              <p className="py-16 text-center text-sm text-neutral-400">Trash is empty.</p>
+              <p className="py-16 text-center text-sm text-muted">Trash is empty.</p>
             ))}
         </div>
 
-        <div className="flex border-t border-neutral-200 bg-white/80 backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/80">
+        <div className={`bar flex border-t ${isAndroid ? "justify-center" : ""}`}>
           <NavTab
+            touch={isAndroid}
             active={homeTab === "photos"}
             icon={<ImageIcon size={20} />}
             label="Photos"
             onClick={() => setHomeTab("photos")}
           />
           <NavTab
+            touch={isAndroid}
             active={homeTab === "folders"}
             icon={<Folder size={20} />}
             label="Folders"
@@ -746,20 +754,20 @@ export default function App() {
   if (!current) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4">
-        <ImageIcon size={64} className="text-neutral-300 dark:text-neutral-600" />
-        <p className="text-neutral-500 dark:text-neutral-400">
+        <ImageIcon size={64} weight="thin" className="text-muted" />
+        <p className="text-muted">
           {dir ? "No images in this folder" : "No image open"}
         </p>
         <div className="flex gap-2">
           <button
             onClick={() => setView("home")}
-            className="flex items-center gap-2 rounded-lg bg-neutral-200 px-4 py-2 font-medium text-neutral-800 hover:bg-neutral-300 dark:bg-neutral-700 dark:text-white dark:hover:bg-neutral-600"
+            className="btn btn-gray"
           >
-            <Home size={18} /> Home
+            <House size={18} /> Home
           </button>
           <button
             onClick={openAction.onClick}
-            className="grad flex items-center gap-2 rounded-lg px-4 py-2 font-medium text-white hover:brightness-110"
+            className="btn btn-accent"
           >
             <openAction.Icon size={18} /> {openAction.label}
           </button>
@@ -770,30 +778,30 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-1 border-b border-neutral-200 bg-white/80 px-3 py-1.5 text-sm backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/80">
+      <div className="bar flex items-center gap-1 border-b px-2 py-1.5 text-sm">
         <TopButton title="Back (Backspace)" onClick={requestBack}>
           <ArrowLeft size={17} />
         </TopButton>
         <TopButton title="Home (H)" onClick={() => setView("home")}>
-          <Home size={17} />
+          <House size={17} />
         </TopButton>
-        <span className="ml-1 truncate font-medium">{current.name}</span>
-        <span className="ml-2 shrink-0 text-neutral-500">
+        <span className="ml-1 truncate font-semibold">{current.name}</span>
+        <span className="ml-2 shrink-0 tabular-nums text-muted">
           {index + 1} / {files.length}
         </span>
         <div className="ml-auto flex items-center gap-1">
           {!isAndroid && (
             <>
               <Dropdown value={sort} options={SORT_OPTIONS} onChange={setSort} title="Sort order" />
-              <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
+              <div className="mx-1 h-5 w-px bg-separator" />
               <TopButton title="Zoom out" onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.2))}>
-                <ZoomOut size={17} />
+                <MagnifyingGlassMinus size={17} />
               </TopButton>
               {zoomDraft === null ? (
                 <button
                   title="Set zoom level (%)"
                   onClick={openZoomDraft}
-                  className="w-14 rounded py-0.5 text-center text-xs text-neutral-400 transition-colors hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-700 dark:hover:text-neutral-200"
+                  className="h-7 w-14 rounded-lg text-center text-xs tabular-nums text-muted transition-colors hover:bg-fill hover:text-ink"
                 >
                   {Math.round(zoom * 100)}%
                 </button>
@@ -828,20 +836,20 @@ export default function App() {
                       applyZoomPercent(next);
                     }
                   }}
-                  className="w-14 rounded-md border border-neutral-300 bg-white py-0.5 text-center text-xs outline-none focus:border-fuchsia-400 dark:border-neutral-600 dark:bg-neutral-900 dark:focus:border-fuchsia-500"
+                  className="field h-7 w-14 px-1 text-center text-xs tabular-nums"
                 />
               )}
               <TopButton title="Zoom in" onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.2))}>
-                <ZoomIn size={17} />
+                <MagnifyingGlassPlus size={17} />
               </TopButton>
-              <div className="mx-1 h-5 w-px bg-neutral-300 dark:bg-neutral-700" />
+              <div className="mx-1 h-5 w-px bg-separator" />
             </>
           )}
           <TopButton
             title={isFav ? "Unfavourite (F)" : "Favourite (F)"}
             onClick={() => toggleFavorite(current.path)}
           >
-            <Heart size={17} className={isFav ? "fill-fuchsia-500 text-fuchsia-500" : ""} />
+            <Heart size={17} weight={isFav ? "fill" : "regular"} className={isFav ? "text-fuchsia-500" : ""} />
           </TopButton>
           <TopButton title={`Theme: ${theme}`} onClick={cycle}>
             <ThemeIcon size={17} />
@@ -852,10 +860,10 @@ export default function App() {
             </TopButton>
           )}
           <TopButton title="Edit (E)" onClick={() => setEditing(true)}>
-            <Pencil size={17} />
+            <PencilSimple size={17} />
           </TopButton>
           <TopButton title="Delete (Del)" onClick={removeCurrent}>
-            <Trash2 size={17} />
+            <Trash size={17} />
           </TopButton>
         </div>
       </div>
@@ -929,12 +937,12 @@ export default function App() {
             as a swipe lands on one. The filmstrip below already shows where you are. */}
         {!isAndroid && index > 0 && (
           <NavChevron side="left" onClick={() => goByChevron(-1)}>
-            <ChevronLeft size={28} />
+            <CaretLeft size={28} />
           </NavChevron>
         )}
         {!isAndroid && index < files.length - 1 && (
           <NavChevron side="right" onClick={() => goByChevron(1)}>
-            <ChevronRight size={28} />
+            <CaretRight size={28} />
           </NavChevron>
         )}
       </div>
@@ -942,7 +950,7 @@ export default function App() {
       <div
         ref={stripRef}
         onScroll={onStripScroll}
-        className="shrink-0 overflow-x-auto overflow-y-hidden border-t border-neutral-200 bg-white/80 py-2 backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/80"
+        className="bar shrink-0 overflow-x-auto overflow-y-hidden border-t py-2"
       >
         <div style={{ position: "relative", width: stripTotal, height: THUMB }}>
           {stripWindow.map((f, k) => {
@@ -987,7 +995,7 @@ export default function App() {
 
       {thumbTip && (
         <div
-          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-neutral-900/90 px-2.5 py-1 text-[11px] font-medium text-neutral-50 shadow-lg backdrop-blur-sm"
+          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-chip px-2.5 py-1 text-[11px] font-medium text-white shadow-pop"
           style={{ left: Math.min(Math.max(thumbTip.x, 70), window.innerWidth - 70), top: thumbTip.y }}
         >
           {thumbTip.name}
@@ -1004,19 +1012,19 @@ export default function App() {
           }}
         >
           <div
-            className="absolute z-50 w-48 overflow-hidden rounded-lg border border-neutral-200 bg-white/90 py-1 text-sm shadow-xl backdrop-blur-md dark:border-neutral-700 dark:bg-neutral-800/90"
+            className="menu dropdown-menu absolute z-50 w-52"
             style={{
-              left: Math.min(menu.x, window.innerWidth - 200),
+              left: Math.min(menu.x, window.innerWidth - 216),
               top: Math.min(menu.y, window.innerHeight - 320),
             }}
           >
             <MenuItem
-              icon={<Heart size={14} className={isFav ? "fill-fuchsia-500 text-fuchsia-500" : ""} />}
+              icon={<Heart size={14} weight={isFav ? "fill" : "regular"} className={isFav ? "text-fuchsia-500" : ""} />}
               onClick={() => toggleFavorite(current.path)}
             >
               {isFav ? "Unfavourite" : "Favourite"}
             </MenuItem>
-            <MenuItem icon={<Pencil size={14} />} onClick={() => setEditing(true)}>
+            <MenuItem icon={<PencilSimple size={14} />} onClick={() => setEditing(true)}>
               Edit
             </MenuItem>
             {!isAndroid && (
@@ -1026,7 +1034,7 @@ export default function App() {
             )}
             <MenuSep />
             <MenuItem
-              icon={<ClipboardCopy size={14} />}
+              icon={<ClipboardText size={14} />}
               onClick={() => navigator.clipboard.writeText(current.path)}
             >
               Copy file path
@@ -1040,7 +1048,7 @@ export default function App() {
             {!isAndroid && (
               <>
                 <MenuItem
-                  icon={<ExternalLink size={14} />}
+                  icon={<ArrowSquareOut size={14} />}
                   onClick={() => revealInExplorer(current.path)}
                 >
                   Show in Explorer
@@ -1051,10 +1059,10 @@ export default function App() {
               </>
             )}
             <MenuSep />
-            <MenuItem icon={<PenLine size={14} />} onClick={() => setRenaming(current.name)}>
+            <MenuItem icon={<PencilSimpleLine size={14} />} onClick={() => setRenaming(current.name)}>
               Rename
             </MenuItem>
-            <MenuItem icon={<Trash2 size={14} />} danger onClick={removeCurrent}>
+            <MenuItem icon={<Trash size={14} />} danger onClick={removeCurrent}>
               Delete
             </MenuItem>
           </div>
@@ -1062,15 +1070,9 @@ export default function App() {
       )}
 
       {renaming !== null && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
-          onClick={() => setRenaming(null)}
-        >
-          <div
-            className="w-96 rounded-xl border border-neutral-200 bg-white p-4 shadow-2xl dark:border-neutral-700 dark:bg-neutral-800"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <p className="mb-3 text-sm font-medium">Rename image</p>
+        <div className="dialog-wrap" onClick={() => setRenaming(null)}>
+          <div className="dialog max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
+            <h2 className="mb-3 text-[17px] font-semibold">Rename image</h2>
             <input
               autoFocus
               value={renaming}
@@ -1084,19 +1086,13 @@ export default function App() {
                 else if (e.key === "Escape") setRenaming(null);
                 e.stopPropagation();
               }}
-              className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-fuchsia-400 dark:border-neutral-600 dark:bg-neutral-900 dark:focus:border-fuchsia-500"
+              className="field w-full"
             />
-            <div className="mt-3 flex justify-end gap-2">
-              <button
-                onClick={() => setRenaming(null)}
-                className="rounded-md bg-neutral-200 px-3 py-1.5 text-sm font-medium text-neutral-800 transition-all hover:bg-neutral-300 active:scale-95 dark:bg-neutral-700 dark:text-white dark:hover:bg-neutral-600"
-              >
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+              <button onClick={() => setRenaming(null)} className="btn btn-gray">
                 Cancel
               </button>
-              <button
-                onClick={doRename}
-                className="grad rounded-md px-3 py-1.5 text-sm font-medium text-white transition-all hover:brightness-110 active:scale-95"
-              >
+              <button onClick={doRename} className="btn btn-accent">
                 Rename
               </button>
             </div>
@@ -1171,7 +1167,7 @@ function DirCard(props: {
   return (
     <button onClick={props.onOpen} className="group flex flex-col gap-2 text-left">
       <div
-        className={`relative aspect-square w-full overflow-hidden rounded-2xl ${
+        className={`relative aspect-square w-full overflow-hidden rounded-2xl bg-fill ${
           ready ? "" : "thumb-skeleton"
         }`}
       >
@@ -1186,8 +1182,8 @@ function DirCard(props: {
           />
         ) : (
           ready && (
-            <div className="flex h-full w-full items-center justify-center bg-neutral-100 text-neutral-300 dark:bg-neutral-800 dark:text-neutral-600">
-              <ImageIcon size={32} />
+            <div className="flex h-full w-full items-center justify-center text-muted">
+              <ImageIcon size={32} weight="thin" />
             </div>
           )
         )}
@@ -1197,7 +1193,7 @@ function DirCard(props: {
             e.stopPropagation();
             props.onRemove();
           }}
-          className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/50 text-white/90 opacity-0 backdrop-blur transition-opacity hover:bg-black/70 group-hover:opacity-100"
+          className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-chip text-white opacity-0 shadow-pop transition-opacity group-hover:opacity-100"
           title="Remove from Home"
         >
           <X size={15} />
@@ -1207,7 +1203,7 @@ function DirCard(props: {
         <div className="truncate font-semibold" title={props.dir}>
           {basename(props.dir)}
         </div>
-        <div className="text-sm text-neutral-500 dark:text-neutral-400">
+        <div className="text-[13px] tabular-nums text-muted">
           {info
             ? `${info.count} item${info.count === 1 ? "" : "s"}${
                 info.bytes ? ` · ${formatSize(info.bytes)}` : ""
@@ -1378,16 +1374,16 @@ function TrashGrid(props: {
             <button
               title="Restore"
               onClick={() => props.onRestore(e.id)}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-neutral-800 transition-colors hover:bg-white"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-neutral-900 shadow-pop transition-transform active:scale-90"
             >
-              <RotateCcw size={15} />
+              <ArrowCounterClockwise size={15} />
             </button>
             <button
               title="Delete permanently"
               onClick={() => props.onDelete(e)}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-red-500/90 text-white transition-colors hover:bg-red-500"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-danger text-white shadow-pop transition-transform active:scale-90"
             >
-              <Trash2 size={15} />
+              <Trash size={15} />
             </button>
           </div>
         </div>
@@ -1396,36 +1392,53 @@ function TrashGrid(props: {
   );
 }
 
-type OpenAction = { Icon: LucideIcon; label: string; title: string; onClick: () => void };
+type OpenAction = { Icon: Icon; label: string; title: string; onClick: () => void };
 
 function EmptyHint(props: { action: OpenAction; label: string }) {
   return (
     <div className="flex flex-col items-center justify-center gap-4 py-16">
-      <ImageIcon size={56} className="text-neutral-300 dark:text-neutral-600" />
-      <p className="text-neutral-500 dark:text-neutral-400">{props.label}</p>
-      <button
-        onClick={props.action.onClick}
-        className="grad flex items-center gap-2 rounded-lg px-4 py-2 font-medium text-white hover:brightness-110"
-      >
+      <ImageIcon size={56} weight="thin" className="text-muted" />
+      <p className="text-muted">{props.label}</p>
+      <button onClick={props.action.onClick} className="btn btn-accent">
         <props.action.Icon size={18} /> {props.action.label}
       </button>
     </div>
   );
 }
 
+// Desktop keeps Gallery's original full-width buttons; the grouped tile with a gradient icon
+// chip is the touch layout, where it reads as a tappable row rather than a toolbar.
 function Pill(props: {
   active?: boolean;
+  touch?: boolean;
   icon: React.ReactNode;
   label: string;
   onClick: () => void;
 }) {
+  if (props.touch) {
+    return (
+      <button
+        onClick={props.onClick}
+        aria-pressed={props.active}
+        className={`flex items-center gap-3 rounded-[14px] bg-elevated p-2.5 pr-4 text-left text-[15px] font-semibold transition-all active:scale-[0.98] ${
+          props.active ? "ring-2 ring-[var(--ring)]" : ""
+        }`}
+      >
+        <span className="grad flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-white">
+          {props.icon}
+        </span>
+        {props.label}
+      </button>
+    );
+  }
   return (
     <button
       onClick={props.onClick}
+      aria-pressed={props.active}
       className={`flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-medium transition-colors ${
         props.active
           ? "border-fuchsia-300 bg-fuchsia-50 text-fuchsia-700 dark:border-fuchsia-500/40 dark:bg-fuchsia-500/10 dark:text-fuchsia-300"
-          : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+          : "border-separator bg-surface text-ink hover:bg-surface-2"
       }`}
     >
       {props.icon}
@@ -1436,17 +1449,37 @@ function Pill(props: {
 
 function NavTab(props: {
   active: boolean;
+  touch?: boolean;
   icon: React.ReactNode;
   label: string;
   onClick: () => void;
 }) {
+  if (props.touch) {
+    return (
+      <button
+        onClick={props.onClick}
+        aria-current={props.active ? "page" : undefined}
+        className={`flex max-w-[10rem] flex-1 flex-col items-center gap-1 pb-1.5 pt-2 text-[11px] font-semibold transition-colors ${
+          props.active ? "text-ink" : "text-muted"
+        }`}
+      >
+        <span
+          className={`flex h-7 w-14 items-center justify-center rounded-full transition-all ${
+            props.active ? "grad text-white" : ""
+          }`}
+        >
+          {props.icon}
+        </span>
+        {props.label}
+      </button>
+    );
+  }
   return (
     <button
       onClick={props.onClick}
+      aria-current={props.active ? "page" : undefined}
       className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition-colors ${
-        props.active
-          ? "text-fuchsia-600 dark:text-fuchsia-400"
-          : "text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200"
+        props.active ? "text-fuchsia-600 dark:text-fuchsia-400" : "text-muted hover:text-ink"
       }`}
     >
       {props.icon}
@@ -1464,20 +1497,16 @@ function MenuItem(props: {
   return (
     <button
       onClick={props.onClick}
-      className={`flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors ${
-        props.danger
-          ? "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
-          : "text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-700"
-      }`}
+      className={`menu-item ${props.danger ? "!text-danger hover:!bg-danger-soft" : ""}`}
     >
-      <span className="opacity-70">{props.icon}</span>
+      <span className={props.danger ? "" : "text-muted"}>{props.icon}</span>
       {props.children}
     </button>
   );
 }
 
 function MenuSep() {
-  return <div className="my-1 h-px bg-neutral-200 dark:bg-neutral-700" />;
+  return <div className="mx-2 my-1 h-px bg-separator" />;
 }
 
 function About(props: { version: string; onClose: () => void }) {
@@ -1488,54 +1517,48 @@ function About(props: { version: string; onClose: () => void }) {
   }, [props.onClose]);
 
   return (
-    <div
-      onClick={props.onClose}
-      className="app-insets fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-6 backdrop-blur-sm"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl border border-neutral-200 bg-white p-6 shadow-xl dark:border-neutral-800 dark:bg-neutral-900"
-      >
+    <div onClick={props.onClose} className="dialog-wrap">
+      <div onClick={(e) => e.stopPropagation()} className="dialog max-w-sm p-6">
         <div className="flex items-start gap-3">
-          <div className="grad flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white">
+          <div className="grad flex h-12 w-12 shrink-0 items-center justify-center rounded-[13px] text-white">
             <ImageIcon size={24} />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold leading-tight">Gallery</h2>
-            <p className="text-xs tabular-nums text-neutral-500 dark:text-neutral-400">
+            <h2 className="text-xl font-bold leading-tight tracking-tight">Gallery</h2>
+            <p className="text-xs tabular-nums text-muted">
               {props.version ? `Version ${props.version}` : "Version unknown"}
             </p>
           </div>
           <button
             onClick={props.onClose}
             data-tip="Close"
-            className="-mr-1 -mt-1 rounded-md p-1.5 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-black dark:hover:bg-neutral-700 dark:hover:text-white"
+            className="icon-btn -mr-1 -mt-1"
           >
             <X size={17} />
           </button>
         </div>
 
-        <p className="mt-4 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
+        <p className="mt-4 text-sm leading-relaxed text-muted">
           A fast, local photo viewer with a filmstrip and a built-in annotation editor. Your
           photos are read straight from your folders — nothing is uploaded, imported, or
           catalogued anywhere.
         </p>
 
-        <dl className="mt-5 space-y-2 border-t border-neutral-200 pt-4 text-sm dark:border-neutral-800">
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-neutral-500 dark:text-neutral-400">Made by</dt>
+        <dl className="mt-5 divide-y divide-separator overflow-hidden rounded-xl bg-surface-2 text-sm">
+          <div className="flex items-baseline justify-between gap-4 px-3.5 py-2.5">
+            <dt className="text-muted">Made by</dt>
             <dd className="font-medium">Roji</dd>
           </div>
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-neutral-500 dark:text-neutral-400">Built with</dt>
+          <div className="flex items-baseline justify-between gap-4 px-3.5 py-2.5">
+            <dt className="text-muted">Built with</dt>
             <dd className="font-medium">Tauri v2 · React · Konva</dd>
           </div>
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-neutral-500 dark:text-neutral-400">Licence</dt>
+          <div className="flex items-baseline justify-between gap-4 px-3.5 py-2.5">
+            <dt className="text-muted">Licence</dt>
             <dd className="font-medium">MIT</dd>
           </div>
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="shrink-0 text-neutral-500 dark:text-neutral-400">Source</dt>
+          <div className="flex items-baseline justify-between gap-4 px-3.5 py-2.5">
+            <dt className="shrink-0 text-muted">Source</dt>
             {/* Plain text, not a link: there is no opener plugin, and a webview has nowhere
                 to send a target=_blank on Android. */}
             <dd className="select-text truncate font-medium">github.com/Roj2/gallery</dd>
@@ -1555,7 +1578,7 @@ function TopButton(props: {
     <button
       data-tip={props.title}
       onClick={props.onClick}
-      className="rounded-md p-1.5 text-neutral-600 transition-all hover:bg-neutral-200 hover:text-black active:scale-90 dark:text-neutral-300 dark:hover:bg-neutral-700 dark:hover:text-white"
+      className="icon-btn"
     >
       {props.children}
     </button>
@@ -1570,7 +1593,7 @@ function NavChevron(props: {
   return (
     <button
       onClick={props.onClick}
-      className={`nav-chevron absolute top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white/80 opacity-0 backdrop-blur transition-all hover:scale-110 hover:bg-black/70 hover:text-white focus-visible:opacity-100 active:scale-95 group-hover:opacity-100 ${
+      className={`nav-chevron absolute top-1/2 -translate-y-1/2 rounded-full bg-chip p-2 text-white opacity-0 shadow-pop transition-all hover:scale-110 focus-visible:opacity-100 active:scale-95 group-hover:opacity-100 ${
         props.side === "left" ? "left-3" : "right-3"
       }`}
     >
