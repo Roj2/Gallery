@@ -496,23 +496,55 @@ fn scan_image_folders() -> Result<Vec<FolderEntry>, String> {
     Ok(Vec::new())
 }
 
+// VISIBLE/FULLSCREEN/DECORATIONS are left out: restoring stale values of those
+// can bring the window back hidden or in an odd mode.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn window_state_flags() -> tauri_plugin_window_state::StateFlags {
+    use tauri_plugin_window_state::StateFlags;
+    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn restore_main_window(app: &tauri::App) {
+    use tauri::Manager;
+    use tauri_plugin_window_state::WindowExt;
+
+    let Some(w) = app.get_webview_window("main") else {
+        return;
+    };
+
+    // When Explorer launches us (opening a photo), Windows replaces the process's
+    // first ShowWindow call with the launcher's show command, SW_SHOWNORMAL. Left to
+    // the plugin, that first call was its maximize, so the window came up at its
+    // small restore size instead. Spend the first call here so the maximize sticks.
+    #[cfg(windows)]
+    if let Ok(hwnd) = w.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWDEFAULT};
+        unsafe {
+            ShowWindow(hwnd.0, SW_SHOWDEFAULT);
+        }
+    }
+
+    let _ = w.restore_state(window_state_flags());
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
 
-    // Persist size, position, and maximized state across sessions. Restoring
-    // VISIBLE/FULLSCREEN/DECORATIONS (part of the default flags) risks bringing
-    // the window back hidden or in a stale mode, so we opt into just these three.
+    // The main window is restored in setup, not by the plugin; see restore_main_window.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let builder = builder.plugin(
-        tauri_plugin_window_state::Builder::default()
-            .with_state_flags(
-                tauri_plugin_window_state::StateFlags::SIZE
-                    | tauri_plugin_window_state::StateFlags::POSITION
-                    | tauri_plugin_window_state::StateFlags::MAXIMIZED,
-            )
-            .build(),
-    );
+    let builder = builder
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(window_state_flags())
+                .skip_initial_state("main")
+                .build(),
+        )
+        .setup(|app| {
+            restore_main_window(app);
+            Ok(())
+        });
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {

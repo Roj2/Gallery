@@ -6,6 +6,14 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Opening a photo from File Explorer now brings Gallery up maximized again when that is how
+  you left it. Windows hands the first "show this window" request of an app it launches to
+  the launcher's own setting, which quietly cancelled the restored maximize and left the
+  window at its small, unmaximized size. Gallery now gets that first request out of the way
+  before restoring its saved size and position.
+
 ## [1.0.6] - 2026-10-04
 
 ### Added
