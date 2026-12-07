@@ -10,6 +10,10 @@ body,
   user-select: none;
   overscroll-behavior: none;
 }
+#root {
+  height: 100vh;
+  height: 100dvh;
+}
 
 /* Clean and refined, HIG-guided, without the glass: solid surfaces, hairline separators and
    layered greys for depth -- no translucency or backdrop blur. Tokens follow the clicker repo;

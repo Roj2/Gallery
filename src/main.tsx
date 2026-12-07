@@ -4,8 +4,10 @@ import App from "./App";
 import "./index.css";
 import { watchScrollbars } from "./scrollbar";
 import { installAndroidBack } from "./back";
+import { installInsets } from "./insets";
 
 function start() {
+  installInsets();
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
       <App />

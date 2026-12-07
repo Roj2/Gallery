@@ -6,14 +6,26 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.view.ViewGroup.MarginLayoutParams
+import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
   private var webView: WebView? = null
+  @Volatile private var insetsCss = ""
+
+  // Pushing the insets with evaluateJavascript races the page load: if Android reports them
+  // (and the window gains focus) before the document exists, the values land on a blank page
+  // and the toolbars end up under the status bar. src/insets.ts reads this on startup too, so
+  // the page always gets the latest values no matter which side was first.
+  private inner class InsetsBridge {
+    @JavascriptInterface fun get(): String = insetsCss
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -52,28 +64,34 @@ class MainActivity : TauriActivity() {
   // is not enough on its own here: a webview only fills it from the display cutout, so a
   // phone whose status bar is a plain bar reports zero and the toolbar ends up under it.
   // These land as --inset-* custom properties, which index.css maxes with env().
+  //
+  // The keyboard is the other half. An edge-to-edge window is not resized for it, so the page
+  // kept its full height and the keyboard simply covered the bottom of it -- the rename field,
+  // the editor's text box. Shrinking the webview by the keyboard's height makes 100% / 100dvh
+  // the part that is really visible; the bottom inset drops to 0 meanwhile, because the
+  // keyboard now sits where the navigation bar was.
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
+    webView.addJavascriptInterface(InsetsBridge(), "GalleryInsets")
     val density = resources.displayMetrics.density
     ViewCompat.setOnApplyWindowInsetsListener(webView) { _, windowInsets ->
       val i = windowInsets.getInsets(
         WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
       )
+      val keyboard = windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+      (webView.layoutParams as? MarginLayoutParams)?.let { lp ->
+        if (lp.bottomMargin != keyboard) {
+          lp.bottomMargin = keyboard
+          webView.layoutParams = lp
+        }
+      }
       // Rounded up, so a fractional density never leaves the bar a pixel of the toolbar.
       val css = { px: Int -> "${kotlin.math.ceil(px / density).toInt()}px" }
-      webView.evaluateJavascript(
-        """
-        (function(s){
-          s.setProperty('--inset-top', '${css(i.top)}');
-          s.setProperty('--inset-bottom', '${css(i.bottom)}');
-          s.setProperty('--inset-left', '${css(i.left)}');
-          s.setProperty('--inset-right', '${css(i.right)}');
-        })(document.documentElement.style)
-        """.trimIndent(),
-        null,
-      )
-      // Passed through rather than consumed, so nothing downstream loses its insets.
-      windowInsets
+      insetsCss = "--inset-top:${css(i.top)};--inset-bottom:${if (keyboard > 0) "0px" else css(i.bottom)};" +
+        "--inset-left:${css(i.left)};--inset-right:${css(i.right)}"
+      webView.evaluateJavascript("window.__galleryInsets && window.__galleryInsets('$insetsCss')", null)
+      // Newer webviews subtract the keyboard themselves as well, which would count it twice.
+      WindowInsetsCompat.Builder(windowInsets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build()
     }
   }
 

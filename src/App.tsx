@@ -646,14 +646,12 @@ export default function App() {
         <div className="flex-1 overflow-y-auto px-4">
           <div className="grid grid-cols-2 gap-3 pt-1">
             <Pill
-              touch={isAndroid}
               active={homeTab === "favourites"}
               icon={<Star size={18} weight={homeTab === "favourites" ? "fill" : "regular"} />}
               label="Favourites"
               onClick={() => setHomeTab("favourites")}
             />
             <Pill
-              touch={isAndroid}
               active={homeTab === "trash"}
               icon={<Trash size={18} />}
               label="Trash"
@@ -729,16 +727,14 @@ export default function App() {
             ))}
         </div>
 
-        <div className={`bar flex border-t ${isAndroid ? "justify-center" : ""}`}>
+        <div className="bar flex border-t">
           <NavTab
-            touch={isAndroid}
             active={homeTab === "photos"}
             icon={<ImageIcon size={20} />}
             label="Photos"
             onClick={() => setHomeTab("photos")}
           />
           <NavTab
-            touch={isAndroid}
             active={homeTab === "folders"}
             icon={<Folder size={20} />}
             label="Folders"
@@ -1406,31 +1402,12 @@ function EmptyHint(props: { action: OpenAction; label: string }) {
   );
 }
 
-// Desktop keeps Gallery's original full-width buttons; the grouped tile with a gradient icon
-// chip is the touch layout, where it reads as a tappable row rather than a toolbar.
 function Pill(props: {
   active?: boolean;
-  touch?: boolean;
   icon: React.ReactNode;
   label: string;
   onClick: () => void;
 }) {
-  if (props.touch) {
-    return (
-      <button
-        onClick={props.onClick}
-        aria-pressed={props.active}
-        className={`flex items-center gap-3 rounded-[14px] bg-elevated p-2.5 pr-4 text-left text-[15px] font-semibold transition-all active:scale-[0.98] ${
-          props.active ? "ring-2 ring-[var(--ring)]" : ""
-        }`}
-      >
-        <span className="grad flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-white">
-          {props.icon}
-        </span>
-        {props.label}
-      </button>
-    );
-  }
   return (
     <button
       onClick={props.onClick}
@@ -1449,31 +1426,10 @@ function Pill(props: {
 
 function NavTab(props: {
   active: boolean;
-  touch?: boolean;
   icon: React.ReactNode;
   label: string;
   onClick: () => void;
 }) {
-  if (props.touch) {
-    return (
-      <button
-        onClick={props.onClick}
-        aria-current={props.active ? "page" : undefined}
-        className={`flex max-w-[10rem] flex-1 flex-col items-center gap-1 pb-1.5 pt-2 text-[11px] font-semibold transition-colors ${
-          props.active ? "text-ink" : "text-muted"
-        }`}
-      >
-        <span
-          className={`flex h-7 w-14 items-center justify-center rounded-full transition-all ${
-            props.active ? "grad text-white" : ""
-          }`}
-        >
-          {props.icon}
-        </span>
-        {props.label}
-      </button>
-    );
-  }
   return (
     <button
       onClick={props.onClick}

@@ -6,6 +6,22 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-08
+
+### Fixed
+
+- On Android, Gallery could draw its toolbars under the status bar and its bottom bar under
+  the gesture handle: "v1.0.7" over the clock on Home, the viewer's buttons among the status
+  icons. The bar sizes were sent to the page before it had loaded and got lost. The page now
+  also asks for them when it starts, so they are always there.
+- On Android, the keyboard no longer covers what you are typing into, such as the rename
+  field or text in the editor. The page now shrinks to the space above the keyboard.
+
+### Changed
+
+- The Favourites and Trash buttons and the bottom tabs on Android are back to the plain
+  outlined icons of 1.0.6, matching the desktop, instead of rainbow-filled squares and pills.
+
 ## [1.0.7] - 2026-12-08
 
 ### Changed
