@@ -90,6 +90,16 @@ jobs:
     needs: windows
     runs-on: ubuntu-latest
     steps:
+      - name: Check that the signing key is set
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::Add the repository secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD (README, Android)"
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v5
 
@@ -138,29 +148,28 @@ jobs:
       - name: Build Android APK (release, arm64)
         run: npx tauri android build --apk --target aarch64
 
-      - name: Sign APK
+      - name: Sign with the permanent key
         env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           # Via env rather than inline ${{ }} so the dispatch input cannot be spliced into
           # the shell, matching how the Windows job handles the same value.
           VERSION: ${{ github.event.inputs.version || github.ref_name }}
         run: |
-          # Throwaway keystore: these APKs are sideloaded, never Play-published, so there is
-          # no upload identity to preserve. A release-to-release upgrade needs an uninstall.
-          KS="$RUNNER_TEMP/ci.jks"
-          keytool -genkeypair -keystore "$KS" -alias ci -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Gallery"
-          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          # The same key as local builds, so a release APK installs over any earlier Gallery
+          # instead of needing an uninstall. sign-apk.sh refuses any other key.
+          umask 077
+          mkdir -p apk
+          trap 'rm -f apk/signing.jks apk/signing.password' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > apk/signing.jks
+          printf '%s' "$PASSWORD" > apk/signing.password
           UNSIGNED="$(find src-tauri/gen/android -path '*release*' -name '*.apk' ! -name '*-signed.apk' | head -1)"
           [ -n "$UNSIGNED" ] || { echo "no release APK produced" >&2; exit 1; }
-          mkdir -p out
-          OUT="out/Gallery-${VERSION}-arm64.apk"
-          "$BT/zipalign" -f 4 "$UNSIGNED" "$OUT"
-          "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --ks-key-alias ci --key-pass pass:android "$OUT"
-          ls -la out
+          bash scripts/sign-apk.sh "$UNSIGNED" "out/Gallery-${VERSION}-arm64.apk"
 
       - name: Upload APK to release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.inputs.version || github.ref_name }}
-          files: out/*.apk
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.inputs.version || github.ref_name }}
+        # --clobber so a re-run replaces the APK instead of failing on the existing asset.
+        run: gh release upload "$VERSION" out/*.apk --clobber --repo "$GITHUB_REPOSITORY"

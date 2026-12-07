@@ -30,17 +30,10 @@ export NDK_HOME
 export ANDROID_NDK_ROOT="$NDK_HOME"
 export PATH="$JAVA_HOME/bin:$PATH"
 
-BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-OUT_DIR="apk"
-KS="$OUT_DIR/signing.jks"
-OUT="$OUT_DIR/Gallery-arm64.apk"
-mkdir -p "$OUT_DIR"
-
-# Stable local keystore, so rebuilds install over each other without uninstalling first.
-if [ ! -f "$KS" ]; then
-  echo "Generating local signing keystore ($KS)..."
-  keytool -genkeypair -keystore "$KS" -alias gallery -keyalg RSA -keysize 2048 \
-    -validity 10000 -storepass android -keypass android -dname "CN=Gallery" >/dev/null
+if [ ! -s apk/signing.jks ] || [ ! -s apk/signing.password ]; then
+  echo "No signing key. Restore apk/signing.jks and apk/signing.password from your backup." >&2
+  echo "Never make a new one: phones with Gallery installed would refuse every update." >&2
+  exit 1
 fi
 
 bash scripts/android-prepare.sh
@@ -50,10 +43,7 @@ npx tauri android build --apk --target aarch64
 
 UNSIGNED="$(find src-tauri/gen/android -path '*release*' -name '*.apk' ! -name '*-signed.apk' | head -1)"
 [ -n "$UNSIGNED" ] || { echo "error: no release APK produced" >&2; exit 1; }
-echo "Signing $UNSIGNED..."
-"$BT/zipalign.exe" -f 4 "$UNSIGNED" "$OUT_DIR/.aligned.apk"
-"$BT/apksigner.bat" sign --ks "$KS" --ks-pass pass:android --ks-key-alias gallery \
-  --key-pass pass:android --out "$OUT" "$OUT_DIR/.aligned.apk"
-rm -f "$OUT_DIR/.aligned.apk"
 
+OUT="apk/Gallery-arm64.apk"
+bash scripts/sign-apk.sh "$UNSIGNED" "$OUT"
 printf 'Done: %s (%.1f MB)\n' "$OUT" "$(du -m "$OUT" | cut -f1)"

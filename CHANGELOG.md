@@ -6,6 +6,24 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-08
+
+### Changed
+
+- A cleaner look on both platforms, guided by Human Interface Guidelines principles and with
+  no glass: toolbars, menus and dialogs are solid with hairline separators instead of
+  frosted and see-through, text uses the system font, and dark mode is true black. The
+  rainbow accent stays. On Android, Favourites and Trash become tiles, titles are large,
+  dialogs slide up from the bottom and controls are easier to tap; the desktop layout
+  keeps its full-width buttons and tabs.
+- New icons throughout (Phosphor instead of Lucide).
+- Animations now stop when the system's reduce-motion setting is on.
+- Android updates install over the app you already have. Release APKs used to be signed
+  with a new temporary key on every build, so each update needed an uninstall first, which
+  also emptied Gallery's trash. Releases and local builds now share one permanent key.
+  **One last uninstall is needed** if your phone has a Gallery APK downloaded from a GitHub
+  release; a phone with a locally built one updates straight away.
+
 ### Fixed
 
 - Opening a photo from File Explorer now brings Gallery up maximized again when that is how

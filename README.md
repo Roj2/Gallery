@@ -37,6 +37,8 @@ from it — but do so at your own risk.
 
 ## Editor (`E`)
 
+![The annotation editor with an arrow, a circle, a box and the timestamp stamp](docs/preview-editor.png)
+
 - ✏️ **Annotate** — freehand pen, arrows, rectangles, ellipses, and text, with live color (swatches + full picker) and thickness controls.
 - 🕑 **Timestamp stamp** — one click adds the photo's file date/time as a styled, editable text overlay.
 - 🔤 **Real fonts** — picks up fonts installed on your machine (Bahnschrift, Georgia, Segoe Script, …) with per-text font, size, and color.
@@ -47,15 +49,24 @@ from it — but do so at your own risk.
 
 ## Theming
 
-Light / dark / **system** (default), toggled from the top bar. The accent is a
-slow-cycling, muted **oklch rainbow gradient** shared by buttons, the active tool,
-and the selected thumbnail.
+Light / dark / **system** (default), toggled from the top bar. The look is clean and
+refined, guided by Human Interface Guidelines principles, without the glass: solid
+surfaces, hairline separators and the system font, with no translucency or blur. Dark
+mode is true black. The accent is a slow-cycling, muted **oklch rainbow gradient**
+shared by buttons, the active tool and the selected thumbnail. On Android the
+controls grow to 44px touch targets and dialogs slide up as sheets.
 
 | Token      | Dark      | Light     |
 | ---------- | --------- | --------- |
-| Background | `#0d0d0d` | `#f5f5f5` |
-| Foreground | `#e5e5e5` | `#262626` |
+| Background | `#000000` | `#f2f2f5` |
+| Surface    | `#000000` | `#ffffff` |
+| Menus and dialogs | `#1c1c1e` | `#ffffff` |
+| Separator  | `#2c2c2e` | `#e3e3e8` |
+| Text       | `#f4f4f6` | `#111114` |
 | Accent     | oklch hue sweep, L 0.62 · C 0.08 | same |
+
+The tokens live at the top of `src/index.css`. The app respects the system's
+reduce-motion setting.
 
 ## Prerequisites
 
@@ -77,6 +88,13 @@ and the selected thumbnail.
 npm install
 npm run tauri dev      # opens the desktop app window
 ```
+
+For UI work you can also open the frontend in a normal browser: `npm run dev`, then
+http://localhost:1420. A dev-only preview mode stands in for the Rust side and reads your
+folders and recents, but it is read-only: trash, rename and save are switched off. Add
+`?android` for the touch layout, `?demo=<folder>` to show only that folder instead of
+your recents, and `?open=<file>` to start in the viewer. The README screenshots were
+taken this way, from a folder of generated sample landscapes.
 
 ## Build a Windows installer
 
@@ -100,11 +118,38 @@ npm run apk            # produces apk/Gallery-arm64.apk (release, arm64-v8a)
 
 Run it from Git Bash. The script generates `src-tauri/gen/android` on first use,
 re-applies the launcher icons, storage permissions and `MainActivity` that
-`tauri android init` would otherwise overwrite, builds, then zipaligns and signs
-with a keystore it keeps at `apk/signing.jks`. That keystore is stable and
-gitignored, so rebuilds install straight over the previous one without an
-uninstall. `apk/` and `src-tauri/gen/android` are both build output and are not
+`tauri android init` would otherwise overwrite, builds, then signs with Gallery's
+permanent key. `apk/` and `src-tauri/gen/android` are build output and are not
 committed.
+
+### The signing key
+
+Android only installs an update signed with the same key as the app already on the
+phone. Gallery has one permanent key, used by both local builds and the release
+workflow, so every APK installs over any earlier one.
+
+The key is two files, `apk/signing.jks` and `apk/signing.password`. Git ignores them,
+so they exist only on your PC. **Keep a copy of both somewhere safe**: without them
+an installed Gallery can never be updated again. Anyone with both can make an APK
+your phone accepts as an update, so keep them private. `scripts/sign-apk.sh` checks
+every APK against the certificate fingerprint in `scripts/signing-cert.sha256` and
+refuses to sign with any other key, and `npm run apk` stops if the key is missing
+rather than making a new one.
+
+For the release workflow, add the key once under **Settings → Secrets and variables →
+Actions → New repository secret**:
+
+| Name | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | the output of `base64 -w0 apk/signing.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | the contents of `apk/signing.password` |
+
+If either is missing the Android job stops before building. It never signs with a
+temporary key.
+
+**Building your own fork?** Delete `scripts/signing-cert.sha256`, make a key of your
+own in `apk/` with `keytool` (alias `gallery`), and write its SHA-256 fingerprint
+into that file.
 
 Gallery addresses photos by absolute path — listing, renaming, trashing and
 writing an annotated copy back over the original — so on Android it asks for
@@ -122,12 +167,17 @@ The version lives in `package.json` only — `tauri.conf.json` reads it from the
 npm run bump 1.1.0     # updates package.json, Cargo.toml, Cargo.lock, opens a CHANGELOG section
 ```
 
-Fill in the new `CHANGELOG.md` section, build and test the installer, then commit and
-push an annotated `v1.1.0` tag. The Release workflow runs two jobs: `windows` builds
-both installers and creates the GitHub Release using that changelog section as its
-notes, then `android` builds the arm64 APK and uploads it to the same release. The
-CI APK is signed with a throwaway keystore, so moving between released APKs needs an
-uninstall first — the locally built one does not.
+Write the changes under `## [Unreleased]` in `CHANGELOG.md` first; `npm run bump`
+moves them into the new version's section. Then:
+
+1. Build both platforms (`npm run tauri build` and `npm run apk`) and test them.
+2. Commit, then `git tag -a v1.1.0 -m "Gallery v1.1.0"` (the notes live in the changelog).
+3. `git push origin master`, then `git push origin v1.1.0`, as two separate pushes.
+
+The Release workflow runs two jobs: `windows` builds both installers and creates the
+GitHub Release using that changelog section as its notes, then `android` builds the
+arm64 APK, signs it with the permanent key and uploads it to the same release.
+Install the new APK over the old app; there is no need to uninstall.
 
 ## Replace the stock Windows viewer
 
@@ -149,7 +199,7 @@ Built on the work of others — credit and thanks to:
 - [Tauri](https://tauri.app/), [React](https://react.dev/), and [TypeScript](https://www.typescriptlang.org/) — the app shell.
 - [Konva](https://konvajs.org/) / [react-konva](https://github.com/konvajs/react-konva) — the annotation canvas.
 - [Tailwind CSS](https://tailwindcss.com/) — styling.
-- [Lucide](https://lucide.dev/) — icons.
+- [Phosphor Icons](https://phosphoricons.com/) — icons.
 
 UX inspiration (patterns only, no code or assets): the Facebook / Messenger photo
 viewer and the Windows Photos app.
