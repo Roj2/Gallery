@@ -31,6 +31,7 @@ import {
   PencilSimple,
   Square,
   TextT,
+  Trash,
   X,
 } from "@phosphor-icons/react";
 import { dirname, fileUrl, saveImage, type ImageFile } from "./api";
@@ -68,6 +69,26 @@ function detectFonts(): string[] {
   );
 }
 
+// The CSS splits desktop and touch on the same query, so the editor follows it rather than
+// the platform: a touch laptop gets the phone layout and the browser preview can emulate it.
+function useCoarsePointer() {
+  const [coarse, setCoarse] = useState(() => window.matchMedia("(pointer: coarse)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(pointer: coarse)");
+    const on = () => setCoarse(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return coarse;
+}
+
+// Number(null) is 0, which the clamp turned into the minimum, so a first run started on a
+// 1px stroke and 8px text instead of the defaults.
+function storedNumber(key: string, min: number, max: number, fallback: number) {
+  const n = Number(localStorage.getItem(key));
+  return n ? Math.max(min, Math.min(max, n)) : fallback;
+}
+
 let nextId = 1;
 const uid = () => `s${nextId++}`;
 
@@ -77,24 +98,21 @@ export default function Editor(props: {
   onSaved: (path: string) => void;
 }) {
   const { file, onClose, onSaved } = props;
+  const touch = useCoarsePointer();
   const [base, setBase] = useState<HTMLCanvasElement | null>(null);
   const [baked, setBaked] = useState(false);
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [draft, setDraft] = useState<Shape | null>(null);
   const [tool, setTool] = useState<Tool>("select");
   const [color, setColor] = useState(() => localStorage.getItem("edit.color") || COLORS[0]);
-  const [width, setWidth] = useState(
-    () => Math.max(1, Math.min(12, Number(localStorage.getItem("edit.width")))) || 4
-  );
+  const [width, setWidth] = useState(() => storedNumber("edit.width", 1, 12, 4));
   const [fonts] = useState(detectFonts);
   const [font, setFont] = useState(() => {
     const saved = localStorage.getItem("edit.font");
     if (saved && fonts.includes(saved)) return saved;
     return fonts.includes("Bahnschrift") ? "Bahnschrift" : fonts[0] ?? "sans-serif";
   });
-  const [fontSize, setFontSize] = useState(
-    () => Math.max(8, Math.min(200, Number(localStorage.getItem("edit.fontSize")))) || 28
-  );
+  const [fontSize, setFontSize] = useState(() => storedNumber("edit.fontSize", 8, 200, 28));
 
   useEffect(() => {
     localStorage.setItem("edit.color", color);
@@ -383,6 +401,12 @@ export default function Editor(props: {
     setTool("select");
   };
 
+  const deleteSelected = () => {
+    if (!selectedId) return;
+    commit(shapes.filter((sh) => sh.id !== selectedId));
+    setSelectedId(null);
+  };
+
   const updateShape = (id: string, patch: Partial<Shape>, coalesceKey?: string) =>
     commit(
       shapes.map((sh) => (sh.id === id ? ({ ...sh, ...patch } as Shape) : sh)),
@@ -464,8 +488,7 @@ export default function Editor(props: {
         e.preventDefault();
         doSave(false);
       } else if ((e.key === "Delete" || e.key === "Backspace") && selectedId && !textInput) {
-        commit(shapes.filter((sh) => sh.id !== selectedId));
-        setSelectedId(null);
+        deleteSelected();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -476,7 +499,6 @@ export default function Editor(props: {
   const selectable = tool === "select";
   const renderShape = (s: Shape, isDraft = false) => {
     const common = {
-      key: s.id,
       id: s.id,
       draggable: selectable && !isDraft,
       onClick: () => selectable && setSelectedId(s.id),
@@ -486,6 +508,7 @@ export default function Editor(props: {
       const Comp = s.type === "pen" ? Line : Arrow;
       return (
         <Comp
+          key={s.id}
           {...common}
           points={s.points}
           stroke={s.color}
@@ -532,15 +555,16 @@ export default function Editor(props: {
         },
       };
       return s.type === "rect" ? (
-        <Rect {...shared} x={x} y={y} width={w} height={h} cornerRadius={2} />
+        <Rect key={s.id} {...shared} x={x} y={y} width={w} height={h} cornerRadius={2} />
       ) : (
-        <Ellipse {...shared} x={x + w / 2} y={y + h / 2} radiusX={w / 2} radiusY={h / 2} />
+        <Ellipse key={s.id} {...shared} x={x + w / 2} y={y + h / 2} radiusX={w / 2} radiusY={h / 2} />
       );
     }
     if (s.type === "text") {
       const t = s;
       return (
         <Text
+          key={t.id}
           {...common}
           x={t.x}
           y={t.y}
@@ -569,9 +593,121 @@ export default function Editor(props: {
     return null;
   };
 
+  const canvas = (
+    <div ref={wrapRef} className="relative flex flex-1 items-center justify-center overflow-hidden">
+      {base && container.w > 0 && (
+        <div className="relative" style={{ width: stageW, height: stageH }}>
+          <Stage
+            ref={stageRef}
+            width={stageW}
+            height={stageH}
+            onMouseDown={onDown}
+            onMouseMove={onMove}
+            onMouseUp={onUp}
+            onTouchStart={onDown}
+            onTouchMove={onMove}
+            onTouchEnd={onUp}
+            style={{ cursor: tool === "select" ? "default" : "crosshair" }}
+          >
+            <Layer ref={layerRef}>
+              <Group scaleX={scale} scaleY={scale}>
+                <KImage name="base" image={base} />
+                {shapes.map((s) => renderShape(s))}
+                {draft && renderShape(draft, true)}
+                {cropRect && (
+                  <Rect
+                    x={Math.min(cropRect.x, cropRect.x + cropRect.w)}
+                    y={Math.min(cropRect.y, cropRect.y + cropRect.h)}
+                    width={Math.abs(cropRect.w)}
+                    height={Math.abs(cropRect.h)}
+                    stroke="#d946ef"
+                    strokeWidth={2 / scale}
+                    dash={[8 / scale, 6 / scale]}
+                    fill="rgba(217,70,239,0.08)"
+                    listening={false}
+                  />
+                )}
+              </Group>
+              <Transformer
+                ref={trRef}
+                rotateEnabled={false}
+                flipEnabled={false}
+                anchorStroke="#d946ef"
+                anchorSize={touch ? 18 : 10}
+                anchorCornerRadius={touch ? 9 : 2}
+                borderStroke="#d946ef"
+              />
+            </Layer>
+          </Stage>
+          {textInput && (
+            <input
+              autoFocus
+              value={textInput.value}
+              onChange={(e) => setTextInput({ ...textInput, value: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitText();
+                else if (e.key === "Escape") setTextInput(null);
+                e.stopPropagation();
+              }}
+              onBlur={commitText}
+              placeholder="Text"
+              spellCheck={false}
+              className="absolute m-0 border-0 bg-transparent p-0 font-bold outline-none placeholder:text-black/30 dark:placeholder:text-white/30"
+              style={{
+                left: textInput.x * scale,
+                top: textInput.y * scale,
+                color,
+                caretColor: color,
+                fontSize,
+                fontFamily: font,
+                lineHeight: 1,
+                textShadow: "0 1px 4px rgba(0,0,0,0.6)",
+                width: `${Math.max(textInput.value.length + 2, 5)}ch`,
+              }}
+            />
+          )}
+        </div>
+      )}
+      {!base && <p className="text-muted">Loading…</p>}
+    </div>
+  );
+
+  if (touch)
+    return (
+      <MobileEditor
+        tool={tool}
+        setTool={setTool}
+        selected={selected}
+        color={color}
+        onColor={applyColor}
+        width={width}
+        onWidth={applyWidth}
+        fonts={fonts}
+        font={font}
+        onFont={applyFont}
+        fontSize={fontSize}
+        onFontSize={applyFontSize}
+        cropReady={!!cropRect}
+        onApplyCrop={applyCrop}
+        onRotate={rotate}
+        onFlip={flip}
+        onTimestamp={addTimestamp}
+        onDelete={deleteSelected}
+        canUndo={historyRef.current.stack.length > 0}
+        canRedo={historyRef.current.redo.length > 0}
+        onUndo={undo}
+        onRedo={redo}
+        saving={saving}
+        onSave={() => doSave(false)}
+        onCancel={close}
+      >
+        {canvas}
+      </MobileEditor>
+    );
+
   return (
     <div className="app-insets fixed inset-0 z-50 flex flex-col bg-bg">
-      <div className="editor-toolbar bar flex shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1.5">
+      <div className="bar flex shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1.5">
         <ToolBtn active={tool === "select"} title="Select / move" onClick={() => setTool("select")}>
           <Cursor size={17} />
         </ToolBtn>
@@ -679,7 +815,7 @@ export default function Editor(props: {
           <ArrowArcRight size={17} />
         </ToolBtn>
 
-        <div className="editor-toolbar-end ml-auto flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-1">
           <button
             onClick={() => doSave(false)}
             disabled={saving}
@@ -701,81 +837,7 @@ export default function Editor(props: {
         </div>
       </div>
 
-      <div ref={wrapRef} className="relative flex flex-1 items-center justify-center overflow-hidden">
-        {base && container.w > 0 && (
-          <div className="relative" style={{ width: stageW, height: stageH }}>
-            <Stage
-              ref={stageRef}
-              width={stageW}
-              height={stageH}
-              onMouseDown={onDown}
-              onMouseMove={onMove}
-              onMouseUp={onUp}
-              onTouchStart={onDown}
-              onTouchMove={onMove}
-              onTouchEnd={onUp}
-              style={{ cursor: tool === "select" ? "default" : "crosshair" }}
-            >
-              <Layer ref={layerRef}>
-                <Group scaleX={scale} scaleY={scale}>
-                  <KImage name="base" image={base} />
-                  {shapes.map((s) => renderShape(s))}
-                  {draft && renderShape(draft, true)}
-                  {cropRect && (
-                    <Rect
-                      x={Math.min(cropRect.x, cropRect.x + cropRect.w)}
-                      y={Math.min(cropRect.y, cropRect.y + cropRect.h)}
-                      width={Math.abs(cropRect.w)}
-                      height={Math.abs(cropRect.h)}
-                      stroke="#d946ef"
-                      strokeWidth={2 / scale}
-                      dash={[8 / scale, 6 / scale]}
-                      fill="rgba(217,70,239,0.08)"
-                      listening={false}
-                    />
-                  )}
-                </Group>
-                <Transformer
-                  ref={trRef}
-                  rotateEnabled={false}
-                  flipEnabled={false}
-                  anchorStroke="#d946ef"
-                  anchorCornerRadius={2}
-                  borderStroke="#d946ef"
-                />
-              </Layer>
-            </Stage>
-            {textInput && (
-              <input
-                autoFocus
-                value={textInput.value}
-                onChange={(e) => setTextInput({ ...textInput, value: e.target.value })}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") commitText();
-                  else if (e.key === "Escape") setTextInput(null);
-                  e.stopPropagation();
-                }}
-                onBlur={commitText}
-                placeholder="Text"
-                spellCheck={false}
-                className="absolute m-0 border-0 bg-transparent p-0 font-bold outline-none placeholder:text-black/30 dark:placeholder:text-white/30"
-                style={{
-                  left: textInput.x * scale,
-                  top: textInput.y * scale,
-                  color,
-                  caretColor: color,
-                  fontSize,
-                  fontFamily: font,
-                  lineHeight: 1,
-                  textShadow: "0 1px 4px rgba(0,0,0,0.6)",
-                  width: `${Math.max(textInput.value.length + 2, 5)}ch`,
-                }}
-              />
-            )}
-          </div>
-        )}
-        {!base && <p className="text-muted">Loading…</p>}
-      </div>
+      {canvas}
     </div>
   );
 }
@@ -826,6 +888,272 @@ function ToolBtn(props: {
       className={`icon-btn ${props.active ? "grad !text-white" : ""}`}
     >
       {props.children}
+    </button>
+  );
+}
+
+const MOBILE_TOOLS: { tool: Tool; label: string; Icon: typeof Cursor }[] = [
+  { tool: "select", label: "Select", Icon: Cursor },
+  { tool: "pen", label: "Draw", Icon: PencilSimple },
+  { tool: "arrow", label: "Arrow", Icon: ArrowUpRight },
+  { tool: "rect", label: "Box", Icon: Square },
+  { tool: "ellipse", label: "Oval", Icon: Circle },
+  { tool: "text", label: "Text", Icon: TextT },
+];
+
+// Phone layout, after the HIG photo-markup pattern: Cancel / undo-redo / Save along the top,
+// the photo in the middle, and the tools as a tab bar at the bottom within thumb reach, with
+// only the active tool's options shown above it. The options panel has a fixed height so
+// switching tools never resizes the canvas under the user's finger.
+function MobileEditor(props: {
+  tool: Tool;
+  setTool: (t: Tool) => void;
+  selected: Shape | undefined;
+  color: string;
+  onColor: (c: string) => void;
+  width: number;
+  onWidth: (w: number) => void;
+  fonts: string[];
+  font: string;
+  onFont: (f: string) => void;
+  fontSize: number;
+  onFontSize: (n: number) => void;
+  cropReady: boolean;
+  onApplyCrop: () => void;
+  onRotate: (dir: 1 | -1) => void;
+  onFlip: (horizontal: boolean) => void;
+  onTimestamp: () => void;
+  onDelete: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  saving: boolean;
+  onSave: () => void;
+  onCancel: () => void;
+  children: React.ReactNode;
+}) {
+  const { tool, selected } = props;
+  const panel: "stroke" | "text" | "crop" | "none" = selected
+    ? selected.type === "text"
+      ? "text"
+      : "stroke"
+    : tool === "text"
+      ? "text"
+      : tool === "crop"
+        ? "crop"
+        : tool === "select"
+          ? "none"
+          : "stroke";
+
+  const swatches = (
+    <div className="flex items-center justify-center">
+      {COLORS.map((c) => (
+        <button
+          key={c}
+          aria-label={`Colour ${c}`}
+          onClick={() => props.onColor(c)}
+          className="flex h-11 w-11 items-center justify-center"
+        >
+          <span
+            className={`h-7 w-7 rounded-full border border-black/15 transition-transform active:scale-90 dark:border-white/20 ${
+              props.color === c ? "ring-2 ring-ink ring-offset-2 ring-offset-surface" : ""
+            }`}
+            style={{ background: c }}
+          />
+        </button>
+      ))}
+      <label aria-label="Custom colour" className="relative flex h-11 w-11 items-center justify-center">
+        <span
+          className={`h-7 w-7 rounded-full ${
+            COLORS.includes(props.color) ? "" : "ring-2 ring-ink ring-offset-2 ring-offset-surface"
+          }`}
+          style={{ background: "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}
+        />
+        <input
+          type="color"
+          value={props.color}
+          onChange={(e) => props.onColor(e.target.value)}
+          className="absolute inset-0 h-full w-full opacity-0"
+        />
+      </label>
+      {selected && (
+        <button
+          aria-label="Delete shape"
+          onClick={props.onDelete}
+          className="ml-1 flex h-11 w-11 items-center justify-center rounded-full text-danger active:scale-90"
+        >
+          <Trash size={22} />
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="app-insets fixed inset-0 z-50 flex flex-col bg-bg">
+      <header className="flex h-14 shrink-0 items-center justify-between px-2">
+        <button
+          onClick={props.onCancel}
+          className="h-11 rounded-full px-3 text-[17px] text-ink transition-opacity active:opacity-50"
+        >
+          Cancel
+        </button>
+        <div className="flex items-center">
+          <button
+            aria-label="Undo"
+            onClick={props.onUndo}
+            disabled={!props.canUndo}
+            className="flex h-11 w-11 items-center justify-center text-ink transition-opacity active:opacity-50 disabled:opacity-30"
+          >
+            <ArrowArcLeft size={22} />
+          </button>
+          <button
+            aria-label="Redo"
+            onClick={props.onRedo}
+            disabled={!props.canRedo}
+            className="flex h-11 w-11 items-center justify-center text-ink transition-opacity active:opacity-50 disabled:opacity-30"
+          >
+            <ArrowArcRight size={22} />
+          </button>
+        </div>
+        <button
+          onClick={props.onSave}
+          disabled={props.saving}
+          className="btn btn-accent h-9 rounded-full px-5 text-[15px]"
+        >
+          {props.saving ? "Saving…" : "Save"}
+        </button>
+      </header>
+
+      {props.children}
+
+      <div className="bar shrink-0 border-t">
+        <div className="flex h-[104px] flex-col justify-center gap-1 px-3">
+          {panel === "stroke" && (
+            <>
+              {swatches}
+              <div className="flex items-center gap-3 px-2">
+                <span className="w-12 text-xs text-muted">Width</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={12}
+                  value={props.width}
+                  onChange={(e) => props.onWidth(Number(e.target.value))}
+                  aria-label="Stroke width"
+                  className="slider flex-1"
+                  style={{ "--p": `${((props.width - 1) / 11) * 100}%` } as React.CSSProperties}
+                />
+                <span className="w-6 text-right text-xs tabular-nums text-muted">{props.width}</span>
+              </div>
+            </>
+          )}
+          {panel === "text" && (
+            <>
+              {swatches}
+              <div className="flex items-center gap-3 px-2">
+                <select
+                  value={props.font}
+                  onChange={(e) => props.onFont(e.target.value)}
+                  aria-label="Font"
+                  className="select field h-9 w-36 shrink-0 text-sm"
+                  style={{ fontFamily: props.font }}
+                >
+                  {props.fonts.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="range"
+                  min={8}
+                  max={120}
+                  value={Math.min(120, props.fontSize)}
+                  onChange={(e) => props.onFontSize(Number(e.target.value))}
+                  aria-label="Text size"
+                  className="slider min-w-0 flex-1"
+                  style={{ "--p": `${((Math.min(120, props.fontSize) - 8) / 112) * 100}%` } as React.CSSProperties}
+                />
+                <span className="w-7 text-right text-xs tabular-nums text-muted">{props.fontSize}</span>
+              </div>
+            </>
+          )}
+          {panel === "crop" && (
+            <div className="flex items-center justify-between">
+              <div className="flex items-center">
+                {[
+                  { label: "Rotate left", Icon: ArrowCounterClockwise, run: () => props.onRotate(-1) },
+                  { label: "Rotate right", Icon: ArrowClockwise, run: () => props.onRotate(1) },
+                  { label: "Flip horizontal", Icon: FlipHorizontal, run: () => props.onFlip(true) },
+                  { label: "Flip vertical", Icon: FlipVertical, run: () => props.onFlip(false) },
+                ].map(({ label, Icon, run }) => (
+                  <button
+                    key={label}
+                    aria-label={label}
+                    onClick={run}
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-ink transition-transform active:scale-90"
+                  >
+                    <Icon size={22} />
+                  </button>
+                ))}
+              </div>
+              {props.cropReady ? (
+                <button onClick={props.onApplyCrop} className="btn btn-accent h-9 rounded-full px-4">
+                  <Check size={16} /> Crop
+                </button>
+              ) : (
+                <span className="pr-1 text-xs text-muted">Drag to crop</span>
+              )}
+            </div>
+          )}
+          {panel === "none" && (
+            <p className="text-center text-[13px] text-muted">
+              Tap a shape to change it, or pick a tool below.
+            </p>
+          )}
+        </div>
+
+        <nav className="flex items-stretch justify-around border-t border-separator px-1 pb-1 pt-1.5">
+          {MOBILE_TOOLS.map(({ tool: t, label, Icon }) => (
+            <TabTool key={t} label={label} active={tool === t} onClick={() => props.setTool(t)}>
+              <Icon size={20} />
+            </TabTool>
+          ))}
+          <TabTool label="Time" active={false} onClick={props.onTimestamp}>
+            <Clock size={20} />
+          </TabTool>
+          <TabTool label="Crop" active={tool === "crop"} onClick={() => props.setTool("crop")}>
+            <Crop size={20} />
+          </TabTool>
+        </nav>
+      </div>
+    </div>
+  );
+}
+
+function TabTool(props: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={props.onClick}
+      aria-pressed={props.active}
+      className="flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5"
+    >
+      <span
+        className={`flex h-8 w-11 items-center justify-center rounded-full transition-all active:scale-90 ${
+          props.active ? "grad text-white" : "text-muted"
+        }`}
+      >
+        {props.children}
+      </span>
+      <span className={`text-[10px] font-medium ${props.active ? "text-ink" : "text-muted"}`}>
+        {props.label}
+      </span>
     </button>
   );
 }

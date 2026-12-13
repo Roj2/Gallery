@@ -56,6 +56,22 @@ html.dark {
   --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.7), 0 1px 3px rgb(0 0 0 / 0.5);
   --shadow-sheet: 0 -12px 32px -12px rgb(0 0 0 / 0.7), 0 20px 50px -12px rgb(0 0 0 / 0.7);
 }
+/* Desktop dark follows Windows 11's own dark greys (WinUI solid background #202020, flyouts
+   #2c2c2c) so Gallery sits next to Explorer and Settings without looking like a black hole.
+   Android keeps pure black above: OLED, and what HIG dark looks like on a phone. */
+@media (pointer: fine) {
+  html.dark {
+    --bg: #202020;
+    --surface: #202020;
+    --surface-2: #272727;
+    --elevated: #2c2c2c;
+    --separator: #333333;
+    --muted: #a0a0a0;
+    --fill: #2d2d2d;
+    --fill-strong: #383838;
+    --chip: #2c2c2c;
+  }
+}
 
 html {
   background: var(--bg);
@@ -250,29 +266,40 @@ input[type="number"].ninput::-webkit-outer-spin-button {
 }
 
 .thumb-skeleton {
+  /* The fill is a colour, so it must be background-color: listed as a background-image layer
+     it made the whole declaration invalid and the shimmer painted nothing. */
+  background-color: var(--fill-strong);
   background-image: linear-gradient(
-      100deg,
-      rgba(255, 255, 255, 0) 25%,
-      rgba(255, 255, 255, 0.75) 50%,
-      rgba(255, 255, 255, 0) 75%
-    ),
-    var(--fill-strong);
-  background-size: 200% 100%, auto;
+    100deg,
+    rgba(255, 255, 255, 0) 25%,
+    rgba(255, 255, 255, 0.75) 50%,
+    rgba(255, 255, 255, 0) 75%
+  );
+  background-size: 200% 100%;
   background-repeat: no-repeat;
   animation: shimmer 1.15s linear infinite;
 }
+.toast {
+  animation: fade-in 0.15s ease-out;
+}
+
+/* Held back so a photo that decodes straight away (the preloaded neighbours, the cache)
+   never flashes a placeholder; only a genuinely slow load shows one. */
+.photo-skeleton {
+  animation: shimmer 1.15s linear infinite, fade-in 0.2s ease-out 0.15s both;
+}
 html.dark .thumb-skeleton {
+  background-color: var(--fill);
   background-image: linear-gradient(
-      100deg,
-      rgba(255, 255, 255, 0) 25%,
-      rgba(255, 255, 255, 0.16) 50%,
-      rgba(255, 255, 255, 0) 75%
-    ),
-    var(--fill);
+    100deg,
+    rgba(255, 255, 255, 0) 25%,
+    rgba(255, 255, 255, 0.16) 50%,
+    rgba(255, 255, 255, 0) 75%
+  );
 }
 @keyframes shimmer {
   to {
-    background-position: -200% 0, 0 0;
+    background-position: -200% 0;
   }
 }
 
@@ -367,31 +394,9 @@ html.dark .thumb-skeleton {
     touch-action: manipulation;
   }
 
-  /* The editor's toolbar is a desktop strip of ~25 controls. Wrapped on a phone -- where the
-     44px tap target above makes each one wider still -- it folded into four or five rows that
-     grew and shrank as tools came and went, taking most of the screen and leaving the photo
-     whatever was left. One row that scrolls sideways keeps its height fixed and every control
-     reachable; the webview is already edge-to-edge, so nothing may depend on the viewport
-     being wide enough. */
-  .editor-toolbar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-  }
-  .editor-toolbar::-webkit-scrollbar {
-    display: none;
-  }
-  /* Without this the controls are squeezed to fit instead of overflowing, which is the state
-     that had the colour swatches and the stroke slider collapsed into slivers. */
-  .editor-toolbar > * {
-    flex: none;
-  }
-  /* `ml-auto` cannot push the save group to the right edge of a track that is wider than the
-     screen, so it would sit immediately after the last tool. A fixed gap reads as a divider
-     and keeps Save and Cancel at a predictable spot at the end of the scroll. */
-  .editor-toolbar > .editor-toolbar-end {
-    margin-left: 0.5rem;
+  input[type="range"].slider::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
   }
 
   .dialog-wrap {

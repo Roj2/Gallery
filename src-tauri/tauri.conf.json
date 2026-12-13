@@ -19,7 +19,7 @@
         "minHeight": 480,
         "resizable": true,
         "fullscreen": false,
-        "backgroundColor": "#0d0d0d"
+        "backgroundColor": "#202020"
       }
     ],
     "security": {

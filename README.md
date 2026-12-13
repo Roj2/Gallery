@@ -31,7 +31,7 @@ from it — but do so at your own risk.
 - 🔍 **Zoom & pan** — mouse-wheel zoom, drag to pan, double-click to toggle zoom.
 - 🔄 **Live folder watch** — new screenshots or images appearing in the folder show up in the strip automatically (2s poll).
 - 🗂️ **Wide format support** — png, jpg/jpeg/jfif, gif, webp, svg, bmp, avif, ico.
-- 🖱️ **Right-click menu** — edit, **copy image to clipboard** (`Ctrl+C`), copy file/folder path, show in Explorer, open with…, rename (`F2`), delete.
+- 🖱️ **Right-click menu** — edit, **copy image to clipboard** (`Ctrl+C`), copy file path (`Ctrl+Shift+C`) or folder path (`Ctrl+Alt+C`), show in Explorer (`Ctrl+Shift+E`), open with… (`Ctrl+Shift+O`), rename (`F2`), delete (`Del`). Every shortcut is listed in the menu.
 - 🗑️ **Safe delete** — `Del` moves to the Recycle Bin, never permanent.
 - 🧠 **Remembers everything** — last folder, window size/position/maximized, theme, and your editor settings.
 
@@ -52,16 +52,17 @@ from it — but do so at your own risk.
 Light / dark / **system** (default), toggled from the top bar. The look is clean and
 refined, guided by Human Interface Guidelines principles, without the glass: solid
 surfaces, hairline separators and the system font, with no translucency or blur. Dark
-mode is true black. The accent is a slow-cycling, muted **oklch rainbow gradient**
+mode matches Windows 11's greys on the desktop and is true black on Android. The accent is a slow-cycling, muted **oklch rainbow gradient**
 shared by buttons, the active tool and the selected thumbnail. On Android the
-controls grow to 44px touch targets and dialogs slide up as sheets.
+controls grow to 44px touch targets, dialogs slide up as sheets, and the editor puts its
+tools in a bottom tab bar.
 
 | Token      | Dark      | Light     |
 | ---------- | --------- | --------- |
-| Background | `#000000` | `#f2f2f5` |
-| Surface    | `#000000` | `#ffffff` |
-| Menus and dialogs | `#1c1c1e` | `#ffffff` |
-| Separator  | `#2c2c2e` | `#e3e3e8` |
+| Background | `#202020` Windows · `#000000` Android | `#f2f2f5` |
+| Surface    | `#202020` Windows · `#000000` Android | `#ffffff` |
+| Menus and dialogs | `#2c2c2c` Windows · `#1c1c1e` Android | `#ffffff` |
+| Separator  | `#333333` Windows · `#2c2c2e` Android | `#e3e3e8` |
 | Text       | `#f4f4f6` | `#111114` |
 | Accent     | oklch hue sweep, L 0.62 · C 0.08 | same |
 

@@ -8,6 +8,7 @@ import {
   ArrowCounterClockwise,
   ArrowLeft,
   ArrowSquareOut,
+  ArrowsDownUp,
   CaretLeft,
   CaretRight,
   ClipboardText,
@@ -59,6 +60,7 @@ import { requestBack, useBackHandler } from "./back";
 import StorageGate from "./android/StorageGate";
 import { Dropdown, type DropdownOption } from "./Dropdown";
 import Editor from "./Editor";
+import { setLightSystemBars } from "./insets";
 
 type Theme = "system" | "light" | "dark";
 const THEME_ORDER: Theme[] = ["system", "light", "dark"];
@@ -124,11 +126,11 @@ function useTheme() {
   useEffect(() => {
     localStorage.setItem("theme", theme);
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () =>
-      document.documentElement.classList.toggle(
-        "dark",
-        theme === "dark" || (theme === "system" && mq.matches)
-      );
+    const apply = () => {
+      const dark = theme === "dark" || (theme === "system" && mq.matches);
+      document.documentElement.classList.toggle("dark", dark);
+      setLightSystemBars(!dark);
+    };
     apply();
     if (theme === "system") {
       mq.addEventListener("change", apply);
@@ -164,7 +166,10 @@ export default function App() {
   const [editing, setEditing] = useState(false);
   const [appVersion, setAppVersion] = useState("");
   const [about, setAbout] = useState(false);
-  const [version, setVersion] = useState(0);
+  const [loadedSrcs, setLoadedSrcs] = useState<ReadonlySet<string>>(() => new Set());
+  const markLoaded = (src: string) =>
+    setLoadedSrcs((prev) => (prev.has(src) ? prev : new Set(prev).add(src)));
+  useEffect(() => setLoadedSrcs(new Set()), [dir]);
   const [zoom, setZoom] = useState(1);
   const [zoomDraft, setZoomDraft] = useState<string | null>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -450,26 +455,78 @@ export default function App() {
     }
   }, [current, renaming, loadFile]);
 
+  const keys = (hint: string) => (isAndroid ? undefined : hint);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef(0);
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 1600);
+  }, []);
+  const copyText = useCallback(
+    (text: string, done: string) =>
+      navigator.clipboard.writeText(text).then(
+        () => notify(done),
+        () => notify("Couldn't copy to the clipboard")
+      ),
+    [notify]
+  );
+  const copyFilePath = useCallback(
+    () => current && copyText(current.path, "File path copied"),
+    [current, copyText]
+  );
+  const copyFolderPath = useCallback(
+    () => current && copyText(dirname(current.path), "Folder path copied"),
+    [current, copyText]
+  );
+  const copyImageNotify = useCallback(
+    () => copyImage().then(() => notify("Image copied"), () => notify("Couldn't copy the image")),
+    [copyImage, notify]
+  );
+
   useEffect(() => {
     if (view !== "viewer" || editing || renaming !== null || zoomDraft !== null) return;
     const onKey = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      // Combinations first: the bare-letter shortcuts below would otherwise also fire for
+      // Ctrl+Shift+E and the like.
+      if (e.ctrlKey || e.altKey || e.metaKey) {
+        if (!current || !e.ctrlKey || e.metaKey) return;
+        const combo = `${e.shiftKey ? "shift+" : ""}${e.altKey ? "alt+" : ""}${k}`;
+        const run: Record<string, () => unknown> = {
+          c: copyImageNotify,
+          "shift+c": copyFilePath,
+          "alt+c": copyFolderPath,
+          ...(isAndroid
+            ? {}
+            : {
+                "shift+e": () => revealInExplorer(current.path),
+                "shift+o": () => openWithDialog(current.path),
+              }),
+        };
+        if (run[combo]) {
+          e.preventDefault();
+          setMenu(null);
+          run[combo]();
+        }
+        return;
+      }
       if (e.key === "ArrowLeft") go(-1);
       else if (e.key === "ArrowRight") go(1);
       else if (e.key === "Home") { setIndex(0); resetView(); }
       else if (e.key === "End") { setIndex(Math.max(0, files.length - 1)); resetView(); }
       else if (e.key === "Delete") removeCurrent();
-      else if (e.key.toLowerCase() === "e" && current) setEditing(true);
-      else if (e.key.toLowerCase() === "o") openPicker();
-      else if (e.key.toLowerCase() === "h") setView("home");
-      else if (e.key.toLowerCase() === "f" && current) toggleFavorite(current.path);
+      else if (k === "e" && current) setEditing(true);
+      else if (k === "o") openPicker();
+      else if (k === "h") setView("home");
+      else if (k === "f" && current) toggleFavorite(current.path);
       else if (e.key === "F2" && current) setRenaming(current.name);
-      else if (e.ctrlKey && e.key.toLowerCase() === "c" && current) copyImage();
       else if (e.key === "Escape") resetView();
       else if (e.key === "Backspace") requestBack();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, editing, renaming, zoomDraft, go, removeCurrent, openPicker, current, files.length, copyImage, toggleFavorite]);
+  }, [view, editing, renaming, zoomDraft, go, removeCurrent, openPicker, current, files.length, toggleFavorite, isAndroid, copyImageNotify, copyFilePath, copyFolderPath]);
 
   useEffect(() => {
     if (view !== "viewer") return;
@@ -495,7 +552,7 @@ export default function App() {
   // ponytail: 2s dir poll; swap for a notify-based file watcher if folders get huge
   useEffect(() => {
     if (view !== "viewer" || !dir || editing) return;
-    const t = setInterval(async () => {
+    const check = async () => {
       const raw = await listImages(dir).catch(() => null);
       if (!raw) return;
       const imgs = sortFiles(raw, sortRef.current);
@@ -504,12 +561,25 @@ export default function App() {
       // previous value still queues an update whose closure pins this listing, and
       // React only drains that queue on its next render — so an idle window grew by
       // one whole listing every tick until the renderer hit V8's heap cap.
-      if (prev.length === imgs.length && prev.every((p, i) => p.path === imgs[i].path)) return;
+      // mtime and size are compared too: an image edited in place by another app keeps its
+      // path, and the viewer and thumbnails only reload because their URLs carry modified_ms.
+      const same = (p: ImageFile, q: ImageFile) =>
+        p.path === q.path && p.modified_ms === q.modified_ms && p.size === q.size;
+      if (prev.length === imgs.length && prev.every((p, i) => same(p, imgs[i]))) return;
       const ni = imgs.findIndex((f) => f.path === curPathRef.current);
       setFiles(imgs);
       setIndex(ni >= 0 ? ni : Math.min(indexRef.current, Math.max(0, imgs.length - 1)));
-    }, 2000);
-    return () => clearInterval(t);
+    };
+    const t = setInterval(check, 2000);
+    // Coming back from the app the photo was edited in should not wait out the interval.
+    const onVisible = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", check);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", check);
+    };
   }, [view, dir, editing]);
 
   const onWheel = (e: React.WheelEvent) => {
@@ -590,8 +660,10 @@ export default function App() {
   // and having them already decoded is also what stops a chevron or arrow key from flashing
   // an empty frame while the next photo is read off disk.
   const slides = ([-1, 0, 1] as const)
-    .map((at) => ({ at, file: files[index + at] }))
-    .filter((s): s is { at: -1 | 0 | 1; file: ImageFile } => !!s.file);
+    .flatMap((at) => {
+      const file = files[index + at];
+      return file ? [{ at, file, src: `${fileUrl(file.path)}?v=${file.modified_ms}` }] : [];
+    });
 
   const onStripScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const left = e.currentTarget.scrollLeft;
@@ -701,7 +773,7 @@ export default function App() {
 
           {homeTab === "photos" &&
             (photos === null ? (
-              <p className="py-16 text-center text-sm text-muted">Loading…</p>
+              <SkeletonGrid />
             ) : photos.length ? (
               <PhotoGrid items={sortFiles(photos, sort)} onOpen={loadFile} />
             ) : (
@@ -719,7 +791,7 @@ export default function App() {
 
           {homeTab === "trash" &&
             (trashItems === null ? (
-              <p className="py-16 text-center text-sm text-muted">Loading…</p>
+              <SkeletonGrid />
             ) : trashItems.length ? (
               <TrashGrid items={trashItems} onRestore={doRestore} onDelete={doDeletePermanent} />
             ) : (
@@ -788,7 +860,13 @@ export default function App() {
         <div className="ml-auto flex items-center gap-1">
           {!isAndroid && (
             <>
-              <Dropdown value={sort} options={SORT_OPTIONS} onChange={setSort} title="Sort order" />
+              <Dropdown
+                value={sort}
+                options={SORT_OPTIONS}
+                onChange={setSort}
+                title="Sort"
+                icon={<ArrowsDownUp size={17} />}
+              />
               <div className="mx-1 h-5 w-px bg-separator" />
               <TopButton title="Zoom out" onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.2))}>
                 <MagnifyingGlassMinus size={17} />
@@ -890,7 +968,7 @@ export default function App() {
         }}
       >
         <div ref={trackRef} className="absolute inset-0">
-          {slides.map(({ at, file }) => (
+          {slides.map(({ at, file, src }) => (
             <div
               key={file.path}
               className="absolute inset-0"
@@ -905,9 +983,14 @@ export default function App() {
                   : undefined
               }
             >
+              {!loadedSrcs.has(src) && (
+                <div className="photo-skeleton thumb-skeleton absolute inset-0 m-auto aspect-[4/3] max-h-[82%] w-[min(72%,640px)] rounded-2xl" />
+              )}
               <img
                 ref={at === 0 ? imageRef : undefined}
-                src={`${fileUrl(file.path)}?v=${version}`}
+                src={src}
+                onLoad={() => markLoaded(src)}
+                onError={() => markLoaded(src)}
                 alt={at === 0 ? file.name : ""}
                 draggable={false}
                 decoding="async"
@@ -979,7 +1062,7 @@ export default function App() {
                     path={f.path}
                     size={THUMB_PX}
                     alt={f.name}
-                    bust={version}
+                    bust={f.modified_ms}
                     className="h-full w-full rounded object-cover"
                   />
                 </div>
@@ -1008,36 +1091,39 @@ export default function App() {
           }}
         >
           <div
-            className="menu dropdown-menu absolute z-50 w-52"
+            className="menu dropdown-menu absolute z-50 w-64"
             style={{
-              left: Math.min(menu.x, window.innerWidth - 216),
+              left: Math.min(menu.x, window.innerWidth - 264),
               top: Math.min(menu.y, window.innerHeight - 320),
             }}
           >
             <MenuItem
               icon={<Heart size={14} weight={isFav ? "fill" : "regular"} className={isFav ? "text-fuchsia-500" : ""} />}
               onClick={() => toggleFavorite(current.path)}
+              shortcut={keys("F")}
             >
               {isFav ? "Unfavourite" : "Favourite"}
             </MenuItem>
-            <MenuItem icon={<PencilSimple size={14} />} onClick={() => setEditing(true)}>
+            <MenuItem icon={<PencilSimple size={14} />} onClick={() => setEditing(true)} shortcut={keys("E")}>
               Edit
             </MenuItem>
             {!isAndroid && (
-              <MenuItem icon={<Copy size={14} />} onClick={copyImage}>
+              <MenuItem icon={<Copy size={14} />} onClick={copyImageNotify} shortcut={keys("Ctrl+C")}>
                 Copy image
               </MenuItem>
             )}
             <MenuSep />
             <MenuItem
               icon={<ClipboardText size={14} />}
-              onClick={() => navigator.clipboard.writeText(current.path)}
+              onClick={copyFilePath}
+              shortcut={keys("Ctrl+Shift+C")}
             >
               Copy file path
             </MenuItem>
             <MenuItem
               icon={<Folder size={14} />}
-              onClick={() => navigator.clipboard.writeText(dirname(current.path))}
+              onClick={copyFolderPath}
+              shortcut={keys("Ctrl+Alt+C")}
             >
               Copy folder path
             </MenuItem>
@@ -1046,19 +1132,28 @@ export default function App() {
                 <MenuItem
                   icon={<ArrowSquareOut size={14} />}
                   onClick={() => revealInExplorer(current.path)}
+                  shortcut={keys("Ctrl+Shift+E")}
                 >
                   Show in Explorer
                 </MenuItem>
-                <MenuItem icon={<AppWindow size={14} />} onClick={() => openWithDialog(current.path)}>
+                <MenuItem
+                  icon={<AppWindow size={14} />}
+                  onClick={() => openWithDialog(current.path)}
+                  shortcut={keys("Ctrl+Shift+O")}
+                >
                   Open with…
                 </MenuItem>
               </>
             )}
             <MenuSep />
-            <MenuItem icon={<PencilSimpleLine size={14} />} onClick={() => setRenaming(current.name)}>
+            <MenuItem
+              icon={<PencilSimpleLine size={14} />}
+              onClick={() => setRenaming(current.name)}
+              shortcut={keys("F2")}
+            >
               Rename
             </MenuItem>
-            <MenuItem icon={<Trash size={14} />} danger onClick={removeCurrent}>
+            <MenuItem icon={<Trash size={14} />} danger onClick={removeCurrent} shortcut={keys("Del")}>
               Delete
             </MenuItem>
           </div>
@@ -1096,15 +1191,20 @@ export default function App() {
         </div>
       )}
 
+      {toast && (
+        <div
+          role="status"
+          className="toast pointer-events-none fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 whitespace-nowrap rounded-full bg-chip px-3.5 py-1.5 text-xs font-medium text-white shadow-pop"
+        >
+          {toast}
+        </div>
+      )}
+
       {editing && (
         <Editor
           file={current}
           onClose={() => setEditing(false)}
-          onSaved={(savedPath) => {
-            setEditing(false);
-            setVersion((v) => v + 1);
-            if (savedPath !== current.path) loadFile(savedPath);
-          }}
+          onSaved={(savedPath) => loadFile(savedPath).catch(() => setEditing(false))}
         />
       )}
     </div>
@@ -1314,8 +1414,18 @@ function useElementWidth() {
   return [ref, w] as const;
 }
 
+function SkeletonGrid() {
+  return (
+    <div aria-busy="true" className="grid grid-cols-3 gap-1.5 pb-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+      {Array.from({ length: 24 }, (_, i) => (
+        <div key={i} className="thumb-skeleton aspect-square rounded-lg" />
+      ))}
+    </div>
+  );
+}
+
 function PhotoGrid(props: {
-  items: { path: string; name: string }[];
+  items: { path: string; name: string; modified_ms?: number }[];
   onOpen: (path: string) => void;
 }) {
   const [ref, cellPx] = useCellPx(GRID_PX);
@@ -1335,6 +1445,7 @@ function PhotoGrid(props: {
             path={f.path}
             size={cellPx}
             alt={f.name}
+            bust={f.modified_ms}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
           />
         </button>
@@ -1448,6 +1559,7 @@ function MenuItem(props: {
   onClick: () => void;
   icon?: React.ReactNode;
   danger?: boolean;
+  shortcut?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -1457,6 +1569,9 @@ function MenuItem(props: {
     >
       <span className={props.danger ? "" : "text-muted"}>{props.icon}</span>
       {props.children}
+      {props.shortcut && (
+        <kbd className="ml-auto pl-4 font-sans text-[11px] text-muted">{props.shortcut}</kbd>
+      )}
     </button>
   );
 }

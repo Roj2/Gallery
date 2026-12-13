@@ -2,7 +2,7 @@
 // "--inset-top:24px;--inset-bottom:0px;..." (index.css pads #root with them). It also pushes
 // changes through window.__galleryInsets, but that can fire before this page exists, so the
 // current values are read once on startup as well.
-type InsetsBridge = { get(): string };
+type InsetsBridge = { get(): string; setLightBars?(light: boolean): void };
 
 function apply(css: string) {
   const style = document.documentElement.style;
@@ -17,4 +17,8 @@ export function installInsets() {
   w.__galleryInsets = apply;
   const current = w.GalleryInsets?.get();
   if (current) apply(current);
+}
+
+export function setLightSystemBars(light: boolean) {
+  (window as unknown as { GalleryInsets?: InsetsBridge }).GalleryInsets?.setLightBars?.(light);
 }

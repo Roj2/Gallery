@@ -11,6 +11,8 @@ export function Dropdown<T extends string>(props: {
   align?: "left" | "right";
   className?: string;
   title?: string;
+  // Icon-only trigger for tight toolbars; the current choice moves into the tooltip.
+  icon?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -62,19 +64,31 @@ export function Dropdown<T extends string>(props: {
 
   return (
     <div className={`relative ${props.className ?? ""}`}>
-      <button
-        ref={btnRef}
-        title={props.title}
-        onClick={toggle}
-        className="flex h-8 items-center gap-1.5 rounded-lg bg-fill px-3 text-xs font-semibold text-ink transition-colors hover:bg-fill-strong"
-      >
-        <span>{selected?.label ?? ""}</span>
-        <CaretDown
-          size={12}
-          weight="bold"
-          className={`text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-        />
-      </button>
+      {props.icon ? (
+        <button
+          ref={btnRef}
+          data-tip={open ? undefined : `${props.title ?? ""}: ${selected?.label ?? ""}`}
+          aria-label={`${props.title ?? ""}: ${selected?.label ?? ""}`}
+          onClick={toggle}
+          className={`icon-btn ${open ? "bg-fill text-ink" : ""}`}
+        >
+          {props.icon}
+        </button>
+      ) : (
+        <button
+          ref={btnRef}
+          title={props.title}
+          onClick={toggle}
+          className="flex h-8 items-center gap-1.5 rounded-lg bg-fill px-3 text-xs font-semibold text-ink transition-colors hover:bg-fill-strong"
+        >
+          <span>{selected?.label ?? ""}</span>
+          <CaretDown
+            size={12}
+            weight="bold"
+            className={`text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          />
+        </button>
+      )}
       {open &&
         rect &&
         createPortal(

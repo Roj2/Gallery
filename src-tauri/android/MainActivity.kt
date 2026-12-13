@@ -13,6 +13,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
@@ -25,6 +26,16 @@ class MainActivity : TauriActivity() {
   // the page always gets the latest values no matter which side was first.
   private inner class InsetsBridge {
     @JavascriptInterface fun get(): String = insetsCss
+
+    // Edge to edge leaves the status bar icons in whatever style the system theme picked, so
+    // a light Gallery on a dark phone had white icons on a white bar. The page owns the theme
+    // (it can differ from the system's), so it says which style it needs.
+    @JavascriptInterface fun setLightBars(light: Boolean) = runOnUiThread {
+      WindowCompat.getInsetsController(window, window.decorView).run {
+        isAppearanceLightStatusBars = light
+        isAppearanceLightNavigationBars = light
+      }
+    }
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
