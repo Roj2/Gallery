@@ -6,6 +6,38 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-12-14
+
+### Added
+
+- Keyboard shortcuts for the viewer's right-click menu, shown next to each item:
+  Ctrl+Shift+C copies the file path (as in Explorer), Ctrl+Alt+C the folder path,
+  Ctrl+Shift+E shows the photo in Explorer and Ctrl+Shift+O opens "Open with". A short
+  message confirms each copy, from the keyboard or the menu.
+- Loading placeholders: the Photos and Trash tabs show a grid of shimmering tiles while they
+  list, and the viewer shows one behind a photo that takes a moment to open.
+
+### Changed
+
+- The photo editor on Android has its own layout: Cancel, undo/redo and Save along the top,
+  the tools as a tab bar at the bottom within reach of your thumb, and only the chosen
+  tool's options (colours, width, font, crop) above it. A selected shape can now be deleted
+  on the phone, and handles and sliders are bigger for fingers.
+- On Windows, dark mode uses the same greys as Windows 11 instead of pure black. Android
+  stays black.
+- The viewer's sort control is now an icon, so the file name has room in narrow windows.
+
+### Fixed
+
+- A photo edited in another app while it was open in Gallery kept showing the old picture
+  until Gallery was restarted. The viewer and thumbnails now update within two seconds, or
+  as soon as you switch back to Gallery.
+- On Android in light mode, the status bar's clock and icons were white on a white bar.
+- The shimmer on thumbnails that are still loading never showed.
+- The editor started with a 1px line and size 8 text the first time, instead of 4 and 28.
+- Pressing Ctrl or Alt with E, O, H or F also triggered the plain shortcut, so Ctrl+E opened
+  the editor.
+
 ## [1.0.8] - 2026-12-08
 
 ### Fixed
