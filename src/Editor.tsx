@@ -31,23 +31,15 @@ import {
   PencilSimple,
   Square,
   TextT,
-  Trash,
   X,
 } from "@phosphor-icons/react";
 import { dirname, fileUrl, saveImage, type ImageFile } from "./api";
 import { useBackHandler } from "./back";
-
-type Tool = "select" | "pen" | "arrow" | "rect" | "ellipse" | "text" | "crop";
-
-type Shape =
-  | { id: string; type: "pen"; points: number[]; color: string; width: number }
-  | { id: string; type: "arrow"; points: number[]; color: string; width: number }
-  | { id: string; type: "rect" | "ellipse"; x: number; y: number; w: number; h: number; color: string; width: number }
-  | { id: string; type: "text"; x: number; y: number; text: string; color: string; size: number; font: string };
+import { COLORS, type Shape, type Tool } from "./editorShared";
+import { MobileEditor } from "./MobileEditor";
 
 type Box = { x: number; y: number; w: number; h: number };
 
-const COLORS = ["#ef4444", "#ffb020", "#22c55e", "#3b82f6", "#ffffff", "#111111"];
 const FONT_CANDIDATES = [
   "Bahnschrift", "Segoe UI", "Arial", "Georgia", "Cambria", "Candara",
   "Corbel", "Impact", "Verdana", "Tahoma", "Trebuchet MS", "Times New Roman",
@@ -82,8 +74,6 @@ function useCoarsePointer() {
   return coarse;
 }
 
-// Number(null) is 0, which the clamp turned into the minimum, so a first run started on a
-// 1px stroke and 8px text instead of the defaults.
 function storedNumber(key: string, min: number, max: number, fallback: number) {
   const n = Number(localStorage.getItem(key));
   return n ? Math.max(min, Math.min(max, n)) : fallback;
@@ -103,22 +93,24 @@ export default function Editor(props: {
   const [baked, setBaked] = useState(false);
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [draft, setDraft] = useState<Shape | null>(null);
-  const [tool, setTool] = useState<Tool>("select");
+  const [tool, setTool] = useState<Tool>(() => (touch ? "pen" : "select"));
   const [color, setColor] = useState(() => localStorage.getItem("edit.color") || COLORS[0]);
-  const [width, setWidth] = useState(() => storedNumber("edit.width", 1, 12, 4));
+  // Not the older edit.width / edit.fontSize: versions up to 1.0.8 saved 1 and 8 there on first
+  // run by mistake, and those would stick.
+  const [width, setWidth] = useState(() => storedNumber("edit.lineWidth", 1, 12, 4));
   const [fonts] = useState(detectFonts);
   const [font, setFont] = useState(() => {
     const saved = localStorage.getItem("edit.font");
     if (saved && fonts.includes(saved)) return saved;
     return fonts.includes("Bahnschrift") ? "Bahnschrift" : fonts[0] ?? "sans-serif";
   });
-  const [fontSize, setFontSize] = useState(() => storedNumber("edit.fontSize", 8, 200, 28));
+  const [fontSize, setFontSize] = useState(() => storedNumber("edit.textSize", 8, 200, 28));
 
   useEffect(() => {
     localStorage.setItem("edit.color", color);
-    localStorage.setItem("edit.width", String(width));
+    localStorage.setItem("edit.lineWidth", String(width));
     localStorage.setItem("edit.font", font);
-    localStorage.setItem("edit.fontSize", String(fontSize));
+    localStorage.setItem("edit.textSize", String(fontSize));
   }, [color, width, font, fontSize]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [cropRect, setCropRect] = useState<Box | null>(null);
@@ -337,10 +329,11 @@ export default function Editor(props: {
     const d = new Date(file.modified_ms || Date.now());
     const text = `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
     const size = Math.max(16, Math.round(base.width * 0.028));
-    setShapes((s) => [
-      ...s,
+    const id = uid();
+    commit([
+      ...shapes,
       {
-        id: uid(),
+        id,
         type: "text",
         x: Math.max(8, base.width - text.length * size * 0.55 - 24),
         y: base.height - size - 24,
@@ -351,6 +344,7 @@ export default function Editor(props: {
       },
     ]);
     setTool("select");
+    setSelectedId(id);
   };
 
   const bake = (fn: (src: HTMLCanvasElement) => HTMLCanvasElement) => {
@@ -633,8 +627,13 @@ export default function Editor(props: {
                 rotateEnabled={false}
                 flipEnabled={false}
                 anchorStroke="#d946ef"
-                anchorSize={touch ? 18 : 10}
-                anchorCornerRadius={touch ? 9 : 2}
+                anchorSize={touch ? 16 : 10}
+                anchorCornerRadius={touch ? 8 : 2}
+                // Finger-sized handles on all eight points bury a line of small text.
+                padding={touch ? 8 : 0}
+                enabledAnchors={
+                  touch ? ["top-left", "top-right", "bottom-left", "bottom-right"] : undefined
+                }
                 borderStroke="#d946ef"
               />
             </Layer>
@@ -676,7 +675,11 @@ export default function Editor(props: {
     return (
       <MobileEditor
         tool={tool}
-        setTool={setTool}
+        setTool={(t) => {
+          setTool(t);
+          setSelectedId(null);
+          setCropRect(null);
+        }}
         selected={selected}
         color={color}
         onColor={applyColor}
@@ -697,6 +700,7 @@ export default function Editor(props: {
         canRedo={historyRef.current.redo.length > 0}
         onUndo={undo}
         onRedo={redo}
+        canSave={dirty || !!textInput?.value.trim()}
         saving={saving}
         onSave={() => doSave(false)}
         onCancel={close}
@@ -888,272 +892,6 @@ function ToolBtn(props: {
       className={`icon-btn ${props.active ? "grad !text-white" : ""}`}
     >
       {props.children}
-    </button>
-  );
-}
-
-const MOBILE_TOOLS: { tool: Tool; label: string; Icon: typeof Cursor }[] = [
-  { tool: "select", label: "Select", Icon: Cursor },
-  { tool: "pen", label: "Draw", Icon: PencilSimple },
-  { tool: "arrow", label: "Arrow", Icon: ArrowUpRight },
-  { tool: "rect", label: "Box", Icon: Square },
-  { tool: "ellipse", label: "Oval", Icon: Circle },
-  { tool: "text", label: "Text", Icon: TextT },
-];
-
-// Phone layout, after the HIG photo-markup pattern: Cancel / undo-redo / Save along the top,
-// the photo in the middle, and the tools as a tab bar at the bottom within thumb reach, with
-// only the active tool's options shown above it. The options panel has a fixed height so
-// switching tools never resizes the canvas under the user's finger.
-function MobileEditor(props: {
-  tool: Tool;
-  setTool: (t: Tool) => void;
-  selected: Shape | undefined;
-  color: string;
-  onColor: (c: string) => void;
-  width: number;
-  onWidth: (w: number) => void;
-  fonts: string[];
-  font: string;
-  onFont: (f: string) => void;
-  fontSize: number;
-  onFontSize: (n: number) => void;
-  cropReady: boolean;
-  onApplyCrop: () => void;
-  onRotate: (dir: 1 | -1) => void;
-  onFlip: (horizontal: boolean) => void;
-  onTimestamp: () => void;
-  onDelete: () => void;
-  canUndo: boolean;
-  canRedo: boolean;
-  onUndo: () => void;
-  onRedo: () => void;
-  saving: boolean;
-  onSave: () => void;
-  onCancel: () => void;
-  children: React.ReactNode;
-}) {
-  const { tool, selected } = props;
-  const panel: "stroke" | "text" | "crop" | "none" = selected
-    ? selected.type === "text"
-      ? "text"
-      : "stroke"
-    : tool === "text"
-      ? "text"
-      : tool === "crop"
-        ? "crop"
-        : tool === "select"
-          ? "none"
-          : "stroke";
-
-  const swatches = (
-    <div className="flex items-center justify-center">
-      {COLORS.map((c) => (
-        <button
-          key={c}
-          aria-label={`Colour ${c}`}
-          onClick={() => props.onColor(c)}
-          className="flex h-11 w-11 items-center justify-center"
-        >
-          <span
-            className={`h-7 w-7 rounded-full border border-black/15 transition-transform active:scale-90 dark:border-white/20 ${
-              props.color === c ? "ring-2 ring-ink ring-offset-2 ring-offset-surface" : ""
-            }`}
-            style={{ background: c }}
-          />
-        </button>
-      ))}
-      <label aria-label="Custom colour" className="relative flex h-11 w-11 items-center justify-center">
-        <span
-          className={`h-7 w-7 rounded-full ${
-            COLORS.includes(props.color) ? "" : "ring-2 ring-ink ring-offset-2 ring-offset-surface"
-          }`}
-          style={{ background: "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}
-        />
-        <input
-          type="color"
-          value={props.color}
-          onChange={(e) => props.onColor(e.target.value)}
-          className="absolute inset-0 h-full w-full opacity-0"
-        />
-      </label>
-      {selected && (
-        <button
-          aria-label="Delete shape"
-          onClick={props.onDelete}
-          className="ml-1 flex h-11 w-11 items-center justify-center rounded-full text-danger active:scale-90"
-        >
-          <Trash size={22} />
-        </button>
-      )}
-    </div>
-  );
-
-  return (
-    <div className="app-insets fixed inset-0 z-50 flex flex-col bg-bg">
-      <header className="flex h-14 shrink-0 items-center justify-between px-2">
-        <button
-          onClick={props.onCancel}
-          className="h-11 rounded-full px-3 text-[17px] text-ink transition-opacity active:opacity-50"
-        >
-          Cancel
-        </button>
-        <div className="flex items-center">
-          <button
-            aria-label="Undo"
-            onClick={props.onUndo}
-            disabled={!props.canUndo}
-            className="flex h-11 w-11 items-center justify-center text-ink transition-opacity active:opacity-50 disabled:opacity-30"
-          >
-            <ArrowArcLeft size={22} />
-          </button>
-          <button
-            aria-label="Redo"
-            onClick={props.onRedo}
-            disabled={!props.canRedo}
-            className="flex h-11 w-11 items-center justify-center text-ink transition-opacity active:opacity-50 disabled:opacity-30"
-          >
-            <ArrowArcRight size={22} />
-          </button>
-        </div>
-        <button
-          onClick={props.onSave}
-          disabled={props.saving}
-          className="btn btn-accent h-9 rounded-full px-5 text-[15px]"
-        >
-          {props.saving ? "Saving…" : "Save"}
-        </button>
-      </header>
-
-      {props.children}
-
-      <div className="bar shrink-0 border-t">
-        <div className="flex h-[104px] flex-col justify-center gap-1 px-3">
-          {panel === "stroke" && (
-            <>
-              {swatches}
-              <div className="flex items-center gap-3 px-2">
-                <span className="w-12 text-xs text-muted">Width</span>
-                <input
-                  type="range"
-                  min={1}
-                  max={12}
-                  value={props.width}
-                  onChange={(e) => props.onWidth(Number(e.target.value))}
-                  aria-label="Stroke width"
-                  className="slider flex-1"
-                  style={{ "--p": `${((props.width - 1) / 11) * 100}%` } as React.CSSProperties}
-                />
-                <span className="w-6 text-right text-xs tabular-nums text-muted">{props.width}</span>
-              </div>
-            </>
-          )}
-          {panel === "text" && (
-            <>
-              {swatches}
-              <div className="flex items-center gap-3 px-2">
-                <select
-                  value={props.font}
-                  onChange={(e) => props.onFont(e.target.value)}
-                  aria-label="Font"
-                  className="select field h-9 w-36 shrink-0 text-sm"
-                  style={{ fontFamily: props.font }}
-                >
-                  {props.fonts.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="range"
-                  min={8}
-                  max={120}
-                  value={Math.min(120, props.fontSize)}
-                  onChange={(e) => props.onFontSize(Number(e.target.value))}
-                  aria-label="Text size"
-                  className="slider min-w-0 flex-1"
-                  style={{ "--p": `${((Math.min(120, props.fontSize) - 8) / 112) * 100}%` } as React.CSSProperties}
-                />
-                <span className="w-7 text-right text-xs tabular-nums text-muted">{props.fontSize}</span>
-              </div>
-            </>
-          )}
-          {panel === "crop" && (
-            <div className="flex items-center justify-between">
-              <div className="flex items-center">
-                {[
-                  { label: "Rotate left", Icon: ArrowCounterClockwise, run: () => props.onRotate(-1) },
-                  { label: "Rotate right", Icon: ArrowClockwise, run: () => props.onRotate(1) },
-                  { label: "Flip horizontal", Icon: FlipHorizontal, run: () => props.onFlip(true) },
-                  { label: "Flip vertical", Icon: FlipVertical, run: () => props.onFlip(false) },
-                ].map(({ label, Icon, run }) => (
-                  <button
-                    key={label}
-                    aria-label={label}
-                    onClick={run}
-                    className="flex h-11 w-11 items-center justify-center rounded-full text-ink transition-transform active:scale-90"
-                  >
-                    <Icon size={22} />
-                  </button>
-                ))}
-              </div>
-              {props.cropReady ? (
-                <button onClick={props.onApplyCrop} className="btn btn-accent h-9 rounded-full px-4">
-                  <Check size={16} /> Crop
-                </button>
-              ) : (
-                <span className="pr-1 text-xs text-muted">Drag to crop</span>
-              )}
-            </div>
-          )}
-          {panel === "none" && (
-            <p className="text-center text-[13px] text-muted">
-              Tap a shape to change it, or pick a tool below.
-            </p>
-          )}
-        </div>
-
-        <nav className="flex items-stretch justify-around border-t border-separator px-1 pb-1 pt-1.5">
-          {MOBILE_TOOLS.map(({ tool: t, label, Icon }) => (
-            <TabTool key={t} label={label} active={tool === t} onClick={() => props.setTool(t)}>
-              <Icon size={20} />
-            </TabTool>
-          ))}
-          <TabTool label="Time" active={false} onClick={props.onTimestamp}>
-            <Clock size={20} />
-          </TabTool>
-          <TabTool label="Crop" active={tool === "crop"} onClick={() => props.setTool("crop")}>
-            <Crop size={20} />
-          </TabTool>
-        </nav>
-      </div>
-    </div>
-  );
-}
-
-function TabTool(props: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={props.onClick}
-      aria-pressed={props.active}
-      className="flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5"
-    >
-      <span
-        className={`flex h-8 w-11 items-center justify-center rounded-full transition-all active:scale-90 ${
-          props.active ? "grad text-white" : "text-muted"
-        }`}
-      >
-        {props.children}
-      </span>
-      <span className={`text-[10px] font-medium ${props.active ? "text-ink" : "text-muted"}`}>
-        {props.label}
-      </span>
     </button>
   );
 }

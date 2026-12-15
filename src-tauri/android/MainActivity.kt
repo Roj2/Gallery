@@ -70,6 +70,15 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  // The newest callback wins, and Tauri's AppPlugin adds one after onCreate that steps back
+  // through the web view's history instead of asking the page. Gallery has no history today, so
+  // it falls through to ours, but one stray entry would make back ignore an open sheet or the
+  // editor -- which is how it broke in Clicker. Adding ours again puts it in front.
+  private fun answerBackFirst() {
+    backCallback.remove()
+    onBackPressedDispatcher.addCallback(this, backCallback)
+  }
+
   // Edge to edge hands the webview the whole screen, system bars included, so the web layer
   // has to know how much of its own top and bottom is unusable. CSS env(safe-area-inset-*)
   // is not enough on its own here: a webview only fills it from the display cutout, so a
@@ -112,7 +121,9 @@ class MainActivity : TauriActivity() {
   // Settings screen the storage permission sends people to.
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
-    if (hasFocus) webView?.let { ViewCompat.requestApplyInsets(it) }
+    if (!hasFocus) return
+    webView?.let { ViewCompat.requestApplyInsets(it) }
+    answerBackFirst()
   }
 
   // Gallery addresses photos by absolute path everywhere -- listing, renaming, trashing and

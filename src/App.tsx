@@ -13,6 +13,8 @@ import {
   CaretRight,
   ClipboardText,
   Copy,
+  DotsThree,
+  FilmStrip,
   Folder,
   FolderOpen,
   Heart,
@@ -25,6 +27,7 @@ import {
   Moon,
   PencilSimple,
   PencilSimpleLine,
+  SquaresFour,
   Star,
   Sun,
   Trash,
@@ -61,6 +64,9 @@ import StorageGate from "./android/StorageGate";
 import { Dropdown, type DropdownOption } from "./Dropdown";
 import Editor from "./Editor";
 import { setLightSystemBars } from "./insets";
+import { FolderGrid } from "./FolderGrid";
+import { Sheet, SheetItem } from "./Sheet";
+import { Thumb, thumbPx } from "./Thumb";
 
 type Theme = "system" | "light" | "dark";
 const THEME_ORDER: Theme[] = ["system", "light", "dark"];
@@ -95,14 +101,6 @@ const MAX_ZOOM = 10;
 // Breathing room between slides, so a swipe reads as two separate photos passing rather than
 // one wide image sliding across.
 const SLIDE_GAP = 24;
-// What a thumbnail has to cover is its cell in *device* pixels, not CSS pixels: a phone at
-// DPR 3 needs three times what a 100% Windows display does, and asking for the CSS size is
-// what made every thumbnail look soft on Android. Rounding to 32px steps keeps this to one
-// cache entry per call site instead of one per unusual DPR, and the cap bounds the cost on
-// a 4x display. Read once -- a window dragged to another monitor only means the next
-// thumbnail is requested at a stale size, which is invisible.
-const thumbPx = (cssBox: number) =>
-  Math.min(1024, Math.ceil((cssBox * Math.min(window.devicePixelRatio || 1, 3)) / 32) * 32);
 const THUMB_PX = thumbPx(THUMB);
 // Starting points for the grids until they have measured themselves: a phone at 3 columns
 // and a folder card at 2.
@@ -144,6 +142,7 @@ function useTheme() {
 
 type HomeTab = "folders" | "photos" | "favourites" | "trash";
 const HOME_TAB_DEFAULT: HomeTab = "folders";
+type FolderLayout = "photo" | "grid";
 
 export default function App() {
   const { theme, cycle } = useTheme();
@@ -157,6 +156,9 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [photos, setPhotos] = useState<ImageFile[] | null>(null);
   const [trashItems, setTrashItems] = useState<TrashEntry[] | null>(null);
+  const [layout, setLayout] = useState<FolderLayout>("photo");
+  // Back from a photo returns to the folder grid only when that is where it was opened.
+  const cameFromGrid = useRef(false);
   const [sort, setSort] = useState<SortKey>(
     () => (localStorage.getItem("sort") as SortKey) || "date-desc"
   );
@@ -234,6 +236,7 @@ export default function App() {
       setEditing(false);
       resetView();
       recordDir(d);
+      setLayout("photo");
       setView("viewer");
     },
     [recordDir]
@@ -248,10 +251,30 @@ export default function App() {
       setEditing(false);
       resetView();
       recordDir(d);
+      setLayout(localStorage.getItem("folderLayout") === "grid" ? "grid" : "photo");
       setView("viewer");
     },
     [recordDir]
   );
+
+  // Opening a folder follows the last layout chosen here; opening a single photo never does.
+  const chooseLayout = useCallback((l: FolderLayout) => {
+    localStorage.setItem("folderLayout", l);
+    cameFromGrid.current = l === "grid";
+    setLayout(l);
+    resetView();
+  }, []);
+
+  const openFromGrid = useCallback((i: number) => {
+    cameFromGrid.current = true;
+    setIndex(i);
+    setLayout("photo");
+    resetView();
+  }, []);
+
+  useEffect(() => {
+    if (view === "home") cameFromGrid.current = false;
+  }, [view]);
 
   // Android has no folder picker that yields a real path -- the system picker hands back
   // content:// URIs, which none of the path-based commands accept. Discovering the folders
@@ -367,7 +390,6 @@ export default function App() {
   useEffect(() => {
     if (view !== "home" || homeTab !== "photos") return;
     let live = true;
-    setPhotos(null);
     Promise.all(recentDirs.map((d) => listImages(d).catch(() => [] as ImageFile[]))).then(
       (lists) => {
         if (!live) return;
@@ -384,7 +406,6 @@ export default function App() {
   useEffect(() => {
     if (view !== "home" || homeTab !== "trash") return;
     let live = true;
-    setTrashItems(null);
     listTrash()
       .then((t) => live && setTrashItems(t))
       .catch(() => live && setTrashItems([]));
@@ -455,7 +476,6 @@ export default function App() {
     }
   }, [current, renaming, loadFile]);
 
-  const keys = (hint: string) => (isAndroid ? undefined : hint);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef(0);
   const notify = useCallback((msg: string) => {
@@ -491,7 +511,7 @@ export default function App() {
       // Combinations first: the bare-letter shortcuts below would otherwise also fire for
       // Ctrl+Shift+E and the like.
       if (e.ctrlKey || e.altKey || e.metaKey) {
-        if (!current || !e.ctrlKey || e.metaKey) return;
+        if (!current || layout === "grid" || !e.ctrlKey || e.metaKey) return;
         const combo = `${e.shiftKey ? "shift+" : ""}${e.altKey ? "alt+" : ""}${k}`;
         const run: Record<string, () => unknown> = {
           c: copyImageNotify,
@@ -511,22 +531,25 @@ export default function App() {
         }
         return;
       }
-      if (e.key === "ArrowLeft") go(-1);
+      if (k === "o") openPicker();
+      else if (k === "h") setView("home");
+      else if (k === "g" && current && !isAndroid) chooseLayout(layout === "grid" ? "photo" : "grid");
+      else if (e.key === "Backspace") requestBack();
+      // The rest act on the open photo, which the grid is covering; it has its own arrow keys.
+      else if (layout === "grid") return;
+      else if (e.key === "ArrowLeft") go(-1);
       else if (e.key === "ArrowRight") go(1);
       else if (e.key === "Home") { setIndex(0); resetView(); }
       else if (e.key === "End") { setIndex(Math.max(0, files.length - 1)); resetView(); }
       else if (e.key === "Delete") removeCurrent();
       else if (k === "e" && current) setEditing(true);
-      else if (k === "o") openPicker();
-      else if (k === "h") setView("home");
       else if (k === "f" && current) toggleFavorite(current.path);
       else if (e.key === "F2" && current) setRenaming(current.name);
       else if (e.key === "Escape") resetView();
-      else if (e.key === "Backspace") requestBack();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, editing, renaming, zoomDraft, go, removeCurrent, openPicker, current, files.length, toggleFavorite, isAndroid, copyImageNotify, copyFilePath, copyFolderPath]);
+  }, [view, editing, renaming, zoomDraft, go, removeCurrent, openPicker, current, files.length, toggleFavorite, isAndroid, layout, chooseLayout, copyImageNotify, copyFilePath, copyFolderPath]);
 
   useEffect(() => {
     if (view !== "viewer") return;
@@ -537,7 +560,7 @@ export default function App() {
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [view]);
+  }, [view, layout]);
 
   useEffect(() => {
     const el = stripRef.current;
@@ -547,7 +570,7 @@ export default function App() {
     // the photo has changed; only the short hops of stepping through a folder are worth easing.
     const behavior = Math.abs(left - el.scrollLeft) > el.clientWidth ? "auto" : "smooth";
     el.scrollTo({ left, behavior });
-  }, [index, files.length]);
+  }, [index, files.length, layout]);
 
   // ponytail: 2s dir poll; swap for a notify-based file watcher if folders get huge
   useEffect(() => {
@@ -641,7 +664,10 @@ export default function App() {
       return true;
     }
     if (view === "viewer") {
-      setView("home");
+      if (layout === "photo" && cameFromGrid.current) {
+        setLayout("grid");
+        resetView();
+      } else setView("home");
       return true;
     }
     if (homeTab !== HOME_TAB_DEFAULT) {
@@ -844,103 +870,154 @@ export default function App() {
     );
   }
 
-  return (
-    <div className="flex h-full flex-col">
-      <div className="bar flex items-center gap-1 border-b px-2 py-1.5 text-sm">
-        <TopButton title="Back (Backspace)" onClick={requestBack}>
-          <ArrowLeft size={17} />
-        </TopButton>
-        <TopButton title="Home (H)" onClick={() => setView("home")}>
-          <House size={17} />
-        </TopButton>
-        <span className="ml-1 truncate font-semibold">{current.name}</span>
-        <span className="ml-2 shrink-0 tabular-nums text-muted">
-          {index + 1} / {files.length}
-        </span>
-        <div className="ml-auto flex items-center gap-1">
-          {!isAndroid && (
-            <>
-              <Dropdown
-                value={sort}
-                options={SORT_OPTIONS}
-                onChange={setSort}
-                title="Sort"
-                icon={<ArrowsDownUp size={17} />}
-              />
-              <div className="mx-1 h-5 w-px bg-separator" />
-              <TopButton title="Zoom out" onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.2))}>
-                <MagnifyingGlassMinus size={17} />
-              </TopButton>
-              {zoomDraft === null ? (
-                <button
-                  title="Set zoom level (%)"
-                  onClick={openZoomDraft}
-                  className="h-7 w-14 rounded-lg text-center text-xs tabular-nums text-muted transition-colors hover:bg-fill hover:text-ink"
-                >
-                  {Math.round(zoom * 100)}%
-                </button>
-              ) : (
-                <input
-                  autoFocus
-                  value={zoomDraft}
-                  inputMode="decimal"
-                  aria-label="Zoom level in percent"
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => setZoomDraft(e.target.value)}
-                  onBlur={() => {
-                    // Escape already cleared the draft; do not let the trailing blur commit it.
-                    if (zoomEscRef.current) zoomEscRef.current = false;
-                    else commitZoomDraft(zoomDraft);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") commitZoomDraft(zoomDraft);
-                    else if (e.key === "Escape") {
-                      zoomEscRef.current = true;
-                      setZoom(zoomAtOpenRef.current);
-                      setZoomDraft(null);
-                    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-                      e.preventDefault();
-                      const base = parseFloat(zoomDraft);
-                      const from = Number.isNaN(base) ? Math.round(zoom * 100) : base;
-                      const next = Math.min(
-                        MAX_ZOOM * 100,
-                        Math.max(MIN_ZOOM * 100, from + (e.key === "ArrowUp" ? 1 : -1))
-                      );
-                      setZoomDraft(String(next));
-                      applyZoomPercent(next);
-                    }
-                  }}
-                  className="field h-7 w-14 px-1 text-center text-xs tabular-nums"
-                />
-              )}
-              <TopButton title="Zoom in" onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.2))}>
-                <MagnifyingGlassPlus size={17} />
-              </TopButton>
-              <div className="mx-1 h-5 w-px bg-separator" />
-            </>
-          )}
-          <TopButton
-            title={isFav ? "Unfavourite (F)" : "Favourite (F)"}
-            onClick={() => toggleFavorite(current.path)}
-          >
-            <Heart size={17} weight={isFav ? "fill" : "regular"} className={isFav ? "text-fuchsia-500" : ""} />
+  if (layout === "grid")
+    return (
+      <div className="flex h-full flex-col">
+        <div className="bar flex items-center gap-1 border-b px-2 py-1.5 text-sm">
+          <TopButton title="Back (Backspace)" onClick={requestBack}>
+            <ArrowLeft size={17} />
           </TopButton>
-          <TopButton title={`Theme: ${theme}`} onClick={cycle}>
-            <ThemeIcon size={17} />
-          </TopButton>
-          {!isAndroid && (
+          <h1 className="ml-1 truncate font-semibold">{basename(dir)}</h1>
+          <span className="ml-2 shrink-0 tabular-nums text-muted">{files.length}</span>
+          <div className="ml-auto flex items-center gap-1">
+            <Dropdown
+              value={sort}
+              options={SORT_OPTIONS}
+              onChange={setSort}
+              title="Sort"
+              icon={<ArrowsDownUp size={17} />}
+            />
+            <TopButton title="Photo view (G)" onClick={() => chooseLayout("photo")}>
+              <FilmStrip size={17} />
+            </TopButton>
+            <TopButton title={`Theme: ${theme}`} onClick={cycle}>
+              <ThemeIcon size={17} />
+            </TopButton>
             <TopButton title="Open (O)" onClick={openPicker}>
               <FolderOpen size={17} />
             </TopButton>
-          )}
-          <TopButton title="Edit (E)" onClick={() => setEditing(true)}>
-            <PencilSimple size={17} />
+          </div>
+        </div>
+        <FolderGrid
+          files={files}
+          index={index}
+          onSelect={setIndex}
+          onOpen={openFromGrid}
+        />
+      </div>
+    );
+
+  return (
+    <div className="flex h-full flex-col">
+      {isAndroid ? (
+        <div className="flex shrink-0 items-center px-1.5 py-1">
+          <TopButton title="Back" onClick={requestBack}>
+            <ArrowLeft size={22} />
           </TopButton>
-          <TopButton title="Delete (Del)" onClick={removeCurrent}>
-            <Trash size={17} />
+          <div className="min-w-0 flex-1 px-2">
+            <div className="truncate text-[15px] font-semibold leading-tight">{current.name}</div>
+            <div className="text-xs tabular-nums text-muted">
+              {index + 1} of {files.length}
+            </div>
+          </div>
+          <TopButton title="More" onClick={() => setMenu({ x: 0, y: 0 })}>
+            <DotsThree size={26} weight="bold" />
           </TopButton>
         </div>
-      </div>
+      ) : (
+        <div className="bar flex items-center gap-1 border-b px-2 py-1.5 text-sm">
+          <TopButton title="Back (Backspace)" onClick={requestBack}>
+            <ArrowLeft size={17} />
+          </TopButton>
+          <TopButton title="Home (H)" onClick={() => setView("home")}>
+            <House size={17} />
+          </TopButton>
+          <span className="ml-1 truncate font-semibold">{current.name}</span>
+          <span className="ml-2 shrink-0 tabular-nums text-muted">
+            {index + 1} / {files.length}
+          </span>
+          <div className="ml-auto flex items-center gap-1">
+            <TopButton title="Grid view (G)" onClick={() => chooseLayout("grid")}>
+              <SquaresFour size={17} />
+            </TopButton>
+            <Dropdown
+              value={sort}
+              options={SORT_OPTIONS}
+              onChange={setSort}
+              title="Sort"
+              icon={<ArrowsDownUp size={17} />}
+            />
+            <div className="mx-1 h-5 w-px bg-separator" />
+            <TopButton title="Zoom out" onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.2))}>
+              <MagnifyingGlassMinus size={17} />
+            </TopButton>
+            {zoomDraft === null ? (
+              <button
+                title="Set zoom level (%)"
+                onClick={openZoomDraft}
+                className="h-7 w-14 rounded-lg text-center text-xs tabular-nums text-muted transition-colors hover:bg-fill hover:text-ink"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+            ) : (
+              <input
+                autoFocus
+                value={zoomDraft}
+                inputMode="decimal"
+                aria-label="Zoom level in percent"
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setZoomDraft(e.target.value)}
+                onBlur={() => {
+                  // Escape already cleared the draft; do not let the trailing blur commit it.
+                  if (zoomEscRef.current) zoomEscRef.current = false;
+                  else commitZoomDraft(zoomDraft);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") commitZoomDraft(zoomDraft);
+                  else if (e.key === "Escape") {
+                    zoomEscRef.current = true;
+                    setZoom(zoomAtOpenRef.current);
+                    setZoomDraft(null);
+                  } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                    e.preventDefault();
+                    const base = parseFloat(zoomDraft);
+                    const from = Number.isNaN(base) ? Math.round(zoom * 100) : base;
+                    const next = Math.min(
+                      MAX_ZOOM * 100,
+                      Math.max(MIN_ZOOM * 100, from + (e.key === "ArrowUp" ? 1 : -1))
+                    );
+                    setZoomDraft(String(next));
+                    applyZoomPercent(next);
+                  }
+                }}
+                className="field h-7 w-14 px-1 text-center text-xs tabular-nums"
+              />
+            )}
+            <TopButton title="Zoom in" onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.2))}>
+              <MagnifyingGlassPlus size={17} />
+            </TopButton>
+            <div className="mx-1 h-5 w-px bg-separator" />
+            <TopButton
+              title={isFav ? "Unfavourite (F)" : "Favourite (F)"}
+              onClick={() => toggleFavorite(current.path)}
+            >
+              <Heart size={17} weight={isFav ? "fill" : "regular"} className={isFav ? "text-fuchsia-500" : ""} />
+            </TopButton>
+            <TopButton title={`Theme: ${theme}`} onClick={cycle}>
+              <ThemeIcon size={17} />
+            </TopButton>
+            <TopButton title="Open (O)" onClick={openPicker}>
+              <FolderOpen size={17} />
+            </TopButton>
+            <TopButton title="Edit (E)" onClick={() => setEditing(true)}>
+              <PencilSimple size={17} />
+            </TopButton>
+            <TopButton title="Delete (Del)" onClick={removeCurrent}>
+              <Trash size={17} />
+            </TopButton>
+          </div>
+        </div>
+      )}
 
       <div
         ref={stageRef}
@@ -1029,7 +1106,7 @@ export default function App() {
       <div
         ref={stripRef}
         onScroll={onStripScroll}
-        className="bar shrink-0 overflow-x-auto overflow-y-hidden border-t py-2"
+        className={`shrink-0 overflow-x-auto overflow-y-hidden py-2 ${isAndroid ? "" : "bar border-t"}`}
       >
         <div style={{ position: "relative", width: stripTotal, height: THUMB }}>
           {stripWindow.map((f, k) => {
@@ -1072,6 +1149,24 @@ export default function App() {
         </div>
       </div>
 
+      {isAndroid && (
+        <div className="flex shrink-0 px-2 pb-1">
+          <ActionTab
+            icon={<Heart size={22} weight={isFav ? "fill" : "regular"} className={isFav ? "text-fuchsia-500" : ""} />}
+            label="Favourite"
+            pressed={isFav}
+            onClick={() => toggleFavorite(current.path)}
+          />
+          <ActionTab icon={<PencilSimple size={22} />} label="Edit" onClick={() => setEditing(true)} />
+          <ActionTab
+            icon={<PencilSimpleLine size={22} />}
+            label="Rename"
+            onClick={() => setRenaming(current.name)}
+          />
+          <ActionTab icon={<Trash size={22} />} label="Delete" onClick={removeCurrent} />
+        </div>
+      )}
+
       {thumbTip && (
         <div
           className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-chip px-2.5 py-1 text-[11px] font-medium text-white shadow-pop"
@@ -1081,7 +1176,7 @@ export default function App() {
         </div>
       )}
 
-      {menu && (
+      {menu && !isAndroid && (
         <div
           className="fixed inset-0 z-40"
           onClick={() => setMenu(null)}
@@ -1100,70 +1195,105 @@ export default function App() {
             <MenuItem
               icon={<Heart size={14} weight={isFav ? "fill" : "regular"} className={isFav ? "text-fuchsia-500" : ""} />}
               onClick={() => toggleFavorite(current.path)}
-              shortcut={keys("F")}
+              shortcut="F"
             >
               {isFav ? "Unfavourite" : "Favourite"}
             </MenuItem>
-            <MenuItem icon={<PencilSimple size={14} />} onClick={() => setEditing(true)} shortcut={keys("E")}>
+            <MenuItem icon={<PencilSimple size={14} />} onClick={() => setEditing(true)} shortcut="E">
               Edit
             </MenuItem>
-            {!isAndroid && (
-              <MenuItem icon={<Copy size={14} />} onClick={copyImageNotify} shortcut={keys("Ctrl+C")}>
-                Copy image
-              </MenuItem>
-            )}
+            <MenuItem icon={<Copy size={14} />} onClick={copyImageNotify} shortcut="Ctrl+C">
+              Copy image
+            </MenuItem>
             <MenuSep />
             <MenuItem
               icon={<ClipboardText size={14} />}
               onClick={copyFilePath}
-              shortcut={keys("Ctrl+Shift+C")}
+              shortcut="Ctrl+Shift+C"
             >
               Copy file path
             </MenuItem>
             <MenuItem
               icon={<Folder size={14} />}
               onClick={copyFolderPath}
-              shortcut={keys("Ctrl+Alt+C")}
+              shortcut="Ctrl+Alt+C"
             >
               Copy folder path
             </MenuItem>
-            {!isAndroid && (
-              <>
-                <MenuItem
-                  icon={<ArrowSquareOut size={14} />}
-                  onClick={() => revealInExplorer(current.path)}
-                  shortcut={keys("Ctrl+Shift+E")}
-                >
-                  Show in Explorer
-                </MenuItem>
-                <MenuItem
-                  icon={<AppWindow size={14} />}
-                  onClick={() => openWithDialog(current.path)}
-                  shortcut={keys("Ctrl+Shift+O")}
-                >
-                  Open with…
-                </MenuItem>
-              </>
-            )}
+            <MenuItem
+              icon={<ArrowSquareOut size={14} />}
+              onClick={() => revealInExplorer(current.path)}
+              shortcut="Ctrl+Shift+E"
+            >
+              Show in Explorer
+            </MenuItem>
+            <MenuItem
+              icon={<AppWindow size={14} />}
+              onClick={() => openWithDialog(current.path)}
+              shortcut="Ctrl+Shift+O"
+            >
+              Open with…
+            </MenuItem>
             <MenuSep />
             <MenuItem
               icon={<PencilSimpleLine size={14} />}
               onClick={() => setRenaming(current.name)}
-              shortcut={keys("F2")}
+              shortcut="F2"
             >
               Rename
             </MenuItem>
-            <MenuItem icon={<Trash size={14} />} danger onClick={removeCurrent} shortcut={keys("Del")}>
+            <MenuItem icon={<Trash size={14} />} danger onClick={removeCurrent} shortcut="Del">
               Delete
             </MenuItem>
           </div>
         </div>
       )}
 
+      {menu && isAndroid && (
+        <Sheet
+          label="Photo options"
+          onClose={() => setMenu(null)}
+          header={
+            <div className="min-w-0">
+              <div className="truncate text-[17px] font-semibold">{current.name}</div>
+              <div className="text-[13px] text-muted">
+                {formatSize(current.size)} · {new Date(current.modified_ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+              </div>
+            </div>
+          }
+        >
+          <SheetItem icon={<PencilSimple size={22} />} onClick={() => setEditing(true)}>
+            Edit
+          </SheetItem>
+          <SheetItem icon={<PencilSimpleLine size={22} />} onClick={() => setRenaming(current.name)}>
+            Rename
+          </SheetItem>
+          <div className="mx-6 my-1 h-px bg-separator" />
+          <SheetItem icon={<ClipboardText size={22} />} onClick={copyFilePath}>
+            Copy file path
+          </SheetItem>
+          <SheetItem icon={<Folder size={22} />} onClick={copyFolderPath}>
+            Copy folder path
+          </SheetItem>
+          <div className="mx-6 my-1 h-px bg-separator" />
+          <SheetItem icon={<Trash size={22} />} danger onClick={removeCurrent}>
+            Delete
+          </SheetItem>
+        </Sheet>
+      )}
+
       {renaming !== null && (
-        <div className="dialog-wrap" onClick={() => setRenaming(null)}>
-          <div className="dialog max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
-            <h2 className="mb-3 text-[17px] font-semibold">Rename image</h2>
+        <div className="dialog-wrap centred" onClick={() => setRenaming(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rename-title"
+            className={`dialog ${isAndroid ? "max-w-md px-5 pb-3 pt-6" : "max-w-sm p-5"}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="rename-title" className="mb-4 text-[17px] font-semibold">
+              Rename photo
+            </h2>
             <input
               autoFocus
               value={renaming}
@@ -1177,13 +1307,21 @@ export default function App() {
                 else if (e.key === "Escape") setRenaming(null);
                 e.stopPropagation();
               }}
-              className="field w-full"
+              aria-label="File name"
+              className={`field-outlined w-full ${isAndroid ? "h-14 text-base" : "h-10 text-sm"}`}
             />
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-              <button onClick={() => setRenaming(null)} className="btn btn-gray">
+            <div className={`flex justify-end gap-2 ${isAndroid ? "mt-3" : "mt-4"}`}>
+              <button
+                onClick={() => setRenaming(null)}
+                className={isAndroid ? "btn-text" : "btn btn-gray"}
+              >
                 Cancel
               </button>
-              <button onClick={doRename} className="btn btn-accent">
+              <button
+                onClick={doRename}
+                disabled={!renaming.trim()}
+                className={isAndroid ? "btn-text btn-text-accent" : "btn btn-accent"}
+              >
                 Rename
               </button>
             </div>
@@ -1211,6 +1349,11 @@ export default function App() {
   );
 }
 
+type DirInfo = { cover?: string; count: number; bytes: number };
+// Last known contents of each folder card, shown while it is listed again, so coming back to
+// Home does not blink every card to its skeleton.
+const dirCards = new Map<string, { info: DirInfo; thumb?: string }>();
+
 function DirCard(props: {
   dir: string;
   sort: SortKey;
@@ -1218,9 +1361,16 @@ function DirCard(props: {
   onOpen: () => void;
   onRemove: () => void;
 }) {
-  const [info, setInfo] = useState<{ cover?: string; count: number; bytes: number } | null>(null);
-  const [thumb, setThumb] = useState<string>();
-  const [ready, setReady] = useState(false);
+  const cacheKey = `${props.dir}|${props.sort}`;
+  const [known] = useState(() => dirCards.get(cacheKey));
+  const [info, setInfo] = useState<DirInfo | null>(known?.info ?? null);
+  const [thumb, setThumb] = useState(known?.thumb);
+  const [ready, setReady] = useState(!!known?.thumb);
+
+  useEffect(() => {
+    if (info && ready) dirCards.set(cacheKey, { info, thumb });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info, thumb, ready]);
 
   useEffect(() => {
     let live = true;
@@ -1271,7 +1421,7 @@ function DirCard(props: {
           <img
             src={thumb}
             alt=""
-            decoding="async"
+            decoding={known?.thumb ? "sync" : "async"}
             draggable={false}
             onLoad={() => setReady(true)}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
@@ -1308,66 +1458,6 @@ function DirCard(props: {
         </div>
       </div>
     </button>
-  );
-}
-
-function Thumb(props: {
-  path: string;
-  size: number;
-  alt: string;
-  className: string;
-  bust?: number;
-}) {
-  const ref = useRef<HTMLImageElement>(null);
-  const [src, setSrc] = useState("");
-  const [near, setNear] = useState(false);
-
-  // The Photos tab renders every image in every recent folder at once, so asking for a
-  // thumbnail on mount would queue thousands of decodes for cells nobody has scrolled to.
-  // This is what loading="lazy" used to do for us before the src became a generated file.
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e.isIntersecting) {
-          setNear(true);
-          io.disconnect();
-        }
-      },
-      { rootMargin: "300px" }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!near) return;
-    let live = true;
-    // Deliberately not cleared first: size changes when the window is resized across a
-    // bucket, and blanking every cell to its skeleton while the new copies are fetched
-    // makes a drag-resize flash the whole grid. The old thumbnail stays until it is
-    // replaced, which is also what an edited image wants.
-    thumbnail(props.path, props.size)
-      // SVG and AVIF have no decoder here, and an unreadable file should still try to paint.
-      .catch(() => props.path)
-      .then((p) => live && setSrc(fileUrl(p)));
-    return () => {
-      live = false;
-    };
-  }, [near, props.path, props.size, props.bust]);
-
-  return (
-    <img
-      ref={ref}
-      src={src || undefined}
-      // A src-less img paints its alt text, which would flash filenames across the grid.
-      alt={src ? props.alt : ""}
-      decoding="async"
-      draggable={false}
-      onLoad={(e) => e.currentTarget.parentElement?.classList.remove("thumb-skeleton")}
-      className={props.className}
-    />
   );
 }
 
@@ -1548,6 +1638,24 @@ function NavTab(props: {
       className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition-colors ${
         props.active ? "text-fuchsia-600 dark:text-fuchsia-400" : "text-muted hover:text-ink"
       }`}
+    >
+      {props.icon}
+      {props.label}
+    </button>
+  );
+}
+
+function ActionTab(props: {
+  icon: React.ReactNode;
+  label: string;
+  pressed?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={props.onClick}
+      aria-pressed={props.pressed}
+      className="flex min-h-[52px] flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium text-ink transition-colors active:bg-fill"
     >
       {props.icon}
       {props.label}

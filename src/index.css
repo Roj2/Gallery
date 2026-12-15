@@ -38,39 +38,25 @@ body,
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
     Roboto, system-ui, sans-serif;
 }
+/* Windows 11's dark greys (WinUI solid background #202020, flyouts #2c2c2c), on both
+   platforms: pure black on the phone made every surface run together. */
 html.dark {
   color-scheme: dark;
-  --bg: #000000;
-  --surface: #000000;
-  --surface-2: #141416;
-  --elevated: #1c1c1e;
-  --separator: #2c2c2e;
+  --bg: #202020;
+  --surface: #202020;
+  --surface-2: #272727;
+  --elevated: #2c2c2c;
+  --separator: #383838;
   --ink: #f4f4f6;
-  --muted: #9a9aa3;
-  --fill: #1c1c1e;
-  --fill-strong: #2c2c2e;
+  --muted: #a0a0a0;
+  --fill: #2d2d2d;
+  --fill-strong: #3d3d3d;
   --danger: #ff5a4a;
-  --danger-soft: #2e1412;
+  --danger-soft: #3a1c19;
   --scrim: rgb(0 0 0 / 0.6);
-  --chip: #2c2c31;
+  --chip: #3a3a3a;
   --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.7), 0 1px 3px rgb(0 0 0 / 0.5);
   --shadow-sheet: 0 -12px 32px -12px rgb(0 0 0 / 0.7), 0 20px 50px -12px rgb(0 0 0 / 0.7);
-}
-/* Desktop dark follows Windows 11's own dark greys (WinUI solid background #202020, flyouts
-   #2c2c2c) so Gallery sits next to Explorer and Settings without looking like a black hole.
-   Android keeps pure black above: OLED, and what HIG dark looks like on a phone. */
-@media (pointer: fine) {
-  html.dark {
-    --bg: #202020;
-    --surface: #202020;
-    --surface-2: #272727;
-    --elevated: #2c2c2c;
-    --separator: #333333;
-    --muted: #a0a0a0;
-    --fill: #2d2d2d;
-    --fill-strong: #383838;
-    --chip: #2c2c2c;
-  }
 }
 
 html {
@@ -84,6 +70,10 @@ html {
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+/* Its border is already the focus indicator; the ring on top drew a second frame. */
+.field-outlined:focus-visible {
+  outline: none;
 }
 
 @layer components {
@@ -104,6 +94,15 @@ html {
   }
   .field {
     @apply h-9 rounded-[10px] border border-transparent bg-fill px-3 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-[var(--ring)] focus:bg-surface;
+  }
+  .field-outlined {
+    @apply rounded-xl border-[1.5px] border-muted bg-transparent px-3.5 text-ink outline-none transition-colors focus:border-fuchsia-600 dark:focus:border-fuchsia-400;
+  }
+  .btn-text {
+    @apply h-11 rounded-full px-4 text-[15px] font-semibold text-ink transition-colors active:bg-fill-strong disabled:opacity-40;
+  }
+  .btn-text-accent {
+    @apply text-fuchsia-600 dark:text-fuchsia-400;
   }
   .menu {
     @apply overflow-hidden rounded-xl border border-separator bg-elevated p-1 text-sm shadow-pop;
@@ -365,6 +364,15 @@ html.dark .thumb-skeleton {
   padding-right: max(env(safe-area-inset-right), var(--inset-right, 0px));
 }
 
+/* For a full-screen overlay whose top and bottom bars have their own colour: the bars take the
+   padding themselves so that colour reaches behind the system bars. */
+.inset-top {
+  padding-top: max(env(safe-area-inset-top), var(--inset-top, 0px));
+}
+.inset-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), var(--inset-bottom, 0px));
+}
+
 /* Touch input, which in practice means the Android build. Hover is the desktop UI's main
    affordance -- tap targets sized for a cursor, chevrons and tooltips that only appear on
    hover -- and none of it survives a finger, so those cases are handled here rather than
@@ -399,13 +407,13 @@ html.dark .thumb-skeleton {
     height: 24px;
   }
 
-  .dialog-wrap {
+  .dialog-wrap:not(.centred) {
     align-items: flex-start;
     padding: max(env(safe-area-inset-top), var(--inset-top, 0px)) 0 0;
   }
   /* margin-top: auto rather than align-items: flex-end, which would make a sheet taller than
      the screen unscrollable at its top. */
-  .dialog {
+  .dialog-wrap:not(.centred) > .dialog {
     margin-top: auto;
     max-width: none;
     border-radius: 22px 22px 0 0;

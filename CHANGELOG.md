@@ -6,6 +6,36 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.10] - 2026-12-16
+
+### Added
+
+- On Windows, a folder can be browsed as a grid: press G or use the grid button in the
+  toolbar. Arrow keys move around, Enter or a click opens a photo, and Back returns to the
+  same place in the grid. Gallery remembers the choice for the next folder you open, and
+  folders with thousands of photos scroll smoothly.
+
+### Changed
+
+- Dark mode on Android uses the same greys as on Windows instead of pure black.
+- The photo editor on Android is simpler: five tools instead of eight, with arrow, box and
+  oval together under Shapes and the date stamp under Text. The options and tools share one
+  panel, undo and redo are grouped, and it opens ready to draw.
+- The photo viewer on Android shows the full file name on top, with Favourite, Edit, Rename
+  and Delete along the bottom. Holding a photo, or the new More button, opens a menu from the
+  bottom of the screen.
+- Renaming on Android is a small card in the middle of the screen, above the keyboard.
+- Thumbnails for a folder you have not opened before appear several times faster, because
+  Gallery now makes a few at once instead of one at a time.
+
+### Fixed
+
+- Tiles that were still loading had a thin broken outline around them.
+- Going back to a grid or to Home flashed loading tiles for pictures already shown.
+- The editor kept a 1px line and size 8 text on devices where an older version had saved
+  them by mistake.
+- The date stamp in the editor could not be undone.
+
 ## [1.0.9] - 2026-12-14
 
 ### Added

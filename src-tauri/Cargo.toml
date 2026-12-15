@@ -1,6 +1,6 @@
 [package]
 name = "gallery"
-version = "1.0.9"
+version = "1.0.10"
 description = "Photo viewer with filmstrip navigation and annotation editor."
 authors = ["Roji <rogie@tacder.dev>"]
 edition = "2021"
@@ -32,3 +32,12 @@ windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
+
+# Unoptimised image decoding is ~10x slower, which makes every dev run look like thumbnails
+# are broken. These crates never change, so it costs one compile.
+[profile.dev.package]
+image.opt-level = 3
+png.opt-level = 3
+fdeflate.opt-level = 3
+miniz_oxide.opt-level = 3
+zune-jpeg.opt-level = 3

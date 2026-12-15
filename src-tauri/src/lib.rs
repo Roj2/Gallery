@@ -86,6 +86,34 @@ fn thumb_cache_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Limits how many photos are decoded at once. A grid asks for a whole screen of thumbnails
+/// together: one at a time left a cold folder blank for seconds, and no limit would pin every
+/// core and hold dozens of full-size photos in memory on a phone.
+struct DecodeSlot;
+static DECODING: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+static DECODE_FREED: std::sync::Condvar = std::sync::Condvar::new();
+
+impl DecodeSlot {
+    fn take() -> Self {
+        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let max = (cores / 4).clamp(1, 6);
+        let count = DECODING.lock().unwrap_or_else(|e| e.into_inner());
+        let mut count = DECODE_FREED
+            .wait_while(count, |n| *n >= max)
+            .unwrap_or_else(|e| e.into_inner());
+        *count += 1;
+        DecodeSlot
+    }
+}
+
+// Released on drop so a panicking decoder still gives its slot back.
+impl Drop for DecodeSlot {
+    fn drop(&mut self) {
+        *DECODING.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+        DECODE_FREED.notify_one();
+    }
+}
+
 #[tauri::command(async)]
 fn thumbnail(app: tauri::AppHandle, path: String, size: u32) -> Result<String, String> {
     use std::hash::{Hash, Hasher};
@@ -115,13 +143,7 @@ fn thumbnail(app: tauri::AppHandle, path: String, size: u32) -> Result<String, S
         return Ok(hit.to_string_lossy().into_owned());
     }
 
-    // ponytail: one decode at a time. Without it a filmstrip mounts 20+ cells at once and
-    // pins every core on first visit to a folder. Swap for a core-count semaphore if the
-    // first paint of a cold folder ever feels too slow.
-    static GEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    // The guard protects nothing but CPU, so a panicked decode must not poison every later
-    // call into permanently falling back to full-size images.
-    let _guard = GEN.lock().unwrap_or_else(|e| e.into_inner());
+    let _slot = DecodeSlot::take();
     if let Some(hit) = [&jpg, &png].into_iter().find(|p| p.is_file()) {
         return Ok(hit.to_string_lossy().into_owned());
     }
@@ -165,8 +187,11 @@ fn thumbnail(app: tauri::AppHandle, path: String, size: u32) -> Result<String, S
         small
     };
 
-    // Write to a temp name first so a reader never picks up a half-written file.
-    let tmp = stem.with_extension("part");
+    // Write to a temp name first so a reader never picks up a half-written file. Numbered,
+    // because two cells can ask for the same photo at once and must not share the temp file.
+    static PART: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = PART.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = stem.with_extension(format!("{n}.part"));
     let out = if has_alpha {
         out_img
             .save_with_format(&tmp, image::ImageFormat::Png)
@@ -183,7 +208,14 @@ fn thumbnail(app: tauri::AppHandle, path: String, size: u32) -> Result<String, S
         buf.into_inner().map_err(|e| e.to_string())?;
         jpg
     };
-    std::fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::rename(&tmp, &out) {
+        let _ = std::fs::remove_file(&tmp);
+        // Windows refuses to replace a file the webview is reading. Someone else having made
+        // the same thumbnail first is fine: use theirs.
+        if !out.is_file() {
+            return Err(e.to_string());
+        }
+    }
     Ok(out.to_string_lossy().into_owned())
 }
 
