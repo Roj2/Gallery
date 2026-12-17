@@ -12,9 +12,11 @@ export function askConfirm(ask: Ask): Promise<boolean> {
   return new Promise((answer) => (show ? show({ ...ask, cancel: true, answer }) : answer(false)));
 }
 
-export function showError(title: string, error: unknown) {
-  show?.({ title, body: String(error), action: "OK", cancel: false, answer: () => {} });
+export function showMessage(title: string, body: string) {
+  show?.({ title, body, action: "OK", cancel: false, answer: () => {} });
 }
+
+export const showError = (title: string, error: unknown) => showMessage(title, String(error));
 
 export function DialogHost() {
   const [request, setRequest] = useState<Request | null>(null);

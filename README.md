@@ -1,16 +1,20 @@
 # Gallery
 
-![Gallery — photo viewer with filmstrip navigation and an annotation editor](docs/preview.png)
+![A photo open in Gallery on Windows, with the filmstrip under it](docs/preview.png)
 
-A fast, local **photo viewer with a Messenger-style filmstrip and a built-in
-annotation editor** — on Windows and Android. Open any image and browse its
-whole folder with chevrons, arrow keys, or the thumbnail strip; press `E` to draw
-arrows, shapes, and text straight onto the photo, stamp the file's timestamp, then
-save at full resolution.
+A fast, local **photo viewer with a built-in annotation editor**, for Windows and
+Android. Open any image and browse its whole folder as a grid or with a
+Messenger-style filmstrip, then draw arrows, shapes and text straight onto the photo,
+stamp its date, and save at full resolution.
+
+**[Download the latest release](https://github.com/Roj2/gallery/releases/latest)**: the
+`.exe` for Windows, the `.apk` for Android. Windows may say "Unknown publisher", because
+the installer has no code-signing certificate: choose **More info → Run anyway**.
 
 Built with **Tauri v2 + React + TypeScript**, with [Konva](https://konvajs.org/)
 powering the canvas editor. There is no library, no database, and no import step —
-Gallery reads your folders directly and only ever writes an image when you hit Save.
+Gallery reads your folders directly, and only changes a photo when you save, rename or
+delete it. Nothing is uploaded; the only thing it goes online for is updates on Windows.
 
 ## Personal project & disclaimer
 
@@ -25,15 +29,24 @@ from it — but do so at your own risk.
 > by** Meta (Facebook / Messenger) — those names refer only to the familiar
 > viewer UX this app takes inspiration from.
 
+## Home
+
+- 📁 **Folders** — every folder you have opened, with its photo count and size. On Android, Gallery finds the folders with photos by itself.
+- 🖼️ **Photos** — the photos from all those folders in one grid.
+- ⭐ **Favourites** — photos you marked with the heart, or `F`.
+- 🗑️ **Trash** — restore deleted photos, delete them for good, or empty it.
+
 ## Viewer
+
+![A folder open as a grid on Windows](docs/preview-grid.png)
 
 - 🖼️ **Folder browsing** — open one image, get the whole folder: `←`/`→` chevrons, `Home`/`End`, and a **thumbnail filmstrip** that follows along. Or browse the folder as a **grid**, smooth even with thousands of photos. The grid is the default on Android and the filmstrip on Windows (`G` switches).
 - 🔍 **Zoom & pan** — mouse-wheel zoom, drag to pan, double-click to toggle zoom.
 - 🔄 **Live folder watch** — new screenshots or images appearing in the folder show up in the strip automatically (2s poll).
 - 🗂️ **Wide format support** — png/apng, jpg/jpeg/jfif, gif, webp, svg, bmp, avif, ico, tif/tiff.
 - 🖱️ **Right-click menu** — edit, **copy image to clipboard** (`Ctrl+C`), copy file path (`Ctrl+Shift+C`) or folder path (`Ctrl+Alt+C`), show in Explorer (`Ctrl+Shift+E`), open with… (`Ctrl+Shift+O`), rename (`F2`), delete (`Del`). Every shortcut is listed in the menu.
-- 🗑️ **Safe delete** — `Del` moves to the Recycle Bin, never permanent.
-- 🧠 **Remembers everything** — last folder, window size/position/maximized, theme, and your editor settings.
+- 🗑️ **Safe delete** — `Del` moves the photo to Gallery's own Trash, with **Undo** for a few seconds. Only Trash deletes for good, and it asks first. Trash is kept with the app's data, so restore what you want before removing that or uninstalling on Android.
+- 🧠 **Remembers your setup** — folders, favourites, grid or filmstrip, sort order, theme, editor settings, and the window's size and position.
 
 ## Editor (`E`)
 
@@ -46,6 +59,14 @@ from it — but do so at your own risk.
 - ↩️ **Full undo/redo** — `Ctrl+Z` / `Ctrl+Y` across draws, moves, restyles, and deletes (100 steps).
 - 📐 **Transforms** — rotate, flip, and crop, baked at full resolution.
 - 💾 **Save / Save As** — overwrites jpg/png at original resolution; other formats save as a copy so the source is never corrupted.
+
+## On Android
+
+![The grid, the viewer and the editor on a phone](docs/preview-android.png)
+
+Swipe between photos, pinch to zoom, and use the back gesture to go up one
+level. Actions sit in a bar at the bottom, and the editor groups its tools into a bottom tab
+bar. There is no in-app update on Android: install the new APK over the old one.
 
 ## Theming
 
@@ -71,7 +92,7 @@ reduce-motion setting.
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) 22+ and npm.
+- [Node.js](https://nodejs.org/) 24+ and npm.
 - [Rust](https://www.rust-lang.org/tools/install) (stable) — required by Tauri.
 - Platform build tools: on Windows, the
   [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
@@ -97,10 +118,19 @@ folders and recents, but it is read-only: trash, rename and save are switched of
 your recents, and `?open=<file>` to start in the viewer. The README screenshots were
 taken this way, from a folder of generated sample landscapes.
 
+## Test
+
+```bash
+npm test               # sorting, version bump, release notes, matching Tauri versions
+npm run test:rust      # file moves, restore names, image types
+```
+
+GitHub runs both, plus the build, on every push to `master` and on pull requests.
+
 ## Build a Windows installer
 
 ```bash
-npm run tauri build    # produces .msi / .exe under src-tauri/target/release/bundle
+npm run installer      # produces .msi / .exe under src-tauri/target/release/bundle
 ```
 
 The `.exe` is a branded NSIS installer (custom icon, header/sidebar art generated
@@ -110,6 +140,25 @@ from the app icon). To rebrand after changing the logo:
 npx tauri icon src-tauri/app-icon.svg   # regenerate all platform icons
 node src-tauri/nsis/gen-images.mjs      # regenerate installer wizard BMPs
 ```
+
+### Updates on Windows
+
+Installed copies update themselves from this repository's latest GitHub release, through
+[Tauri's updater](https://v2.tauri.app/plugin/updater/). Every installer is signed with
+Gallery's update key, and the app refuses one whose signature does not match the public
+key in `tauri.conf.json`.
+
+The private key is `~/.tauri/gallery-updater.key`, outside the repository. **Keep a copy
+somewhere safe**: without it, installed copies can never be updated again. For the release
+workflow, add its contents as the repository secret `TAURI_SIGNING_PRIVATE_KEY`. It has no
+password, so that is the only one. Without the key, `npm run installer` and the workflow
+stop before building.
+
+This is not a Windows code-signing certificate, so SmartScreen can still warn the first
+time you run an installer you downloaded.
+
+**Building your own fork?** Make a key with `npx tauri signer generate`, and put its public
+half and your own repository's address under `plugins.updater` in `tauri.conf.json`.
 
 ## Build an Android APK
 
@@ -162,21 +211,22 @@ build.
 ## Cutting a release
 
 The version lives in `package.json` only — `tauri.conf.json` reads it from there, and
-`npm run bump` keeps the Rust manifests in step:
+`npm run bump` keeps the Rust manifests and the lockfiles in step:
 
 ```bash
-npm run bump 1.1.0     # updates package.json, Cargo.toml, Cargo.lock, opens a CHANGELOG section
+npm run bump 1.1.0     # updates the version everywhere and opens a CHANGELOG section
 ```
 
 Write the changes under `## [Unreleased]` in `CHANGELOG.md` first; `npm run bump`
 moves them into the new version's section. Then:
 
-1. Build both platforms (`npm run tauri build` and `npm run apk`) and test them.
+1. Build both platforms (`npm run installer` and `npm run apk`) and test them.
 2. Commit, then `git tag -a v1.1.0 -m "Gallery v1.1.0"` (the notes live in the changelog).
 3. `git push origin master`, then `git push origin v1.1.0`, as two separate pushes.
 
-The Release workflow runs two jobs: `windows` builds both installers and creates the
-GitHub Release using that changelog section as its notes, then `android` builds the
+The Release workflow first checks that the tag matches the version and that the tests pass.
+Then `windows` builds both installers and creates the
+GitHub Release using that changelog section as its notes, and `android` builds the
 arm64 APK, signs it with the permanent key and uploads it to the same release.
 Install the new APK over the old app; there is no need to uninstall.
 
@@ -189,9 +239,17 @@ opens (or focuses) the single Gallery window.
 
 ## Roadmap
 
-- 🖼️ HEIC / TIFF via a Rust-side decode (`image` crate).
+- 🖼️ HEIC photos.
 - 📂 Notify-based file watching to replace the folder poll.
-- ⭐ Favorites / albums (the point at which SQLite earns its place).
+- 🗓️ Month headings in the grid.
+- 📚 Albums (the point at which SQLite earns its place).
+
+## Docs
+
+- [Architecture](docs/architecture.md): how the code fits together and where data is stored
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security](docs/security.md), and [how to report a problem](SECURITY.md)
 
 ## Acknowledgements
 
@@ -207,5 +265,6 @@ viewer and the Windows Photos app.
 
 ## License
 
-MIT — see [LICENSE](./LICENSE). Bundled third-party components remain under their
-own licenses; their notices are retained in the distributed app.
+MIT — see [LICENSE](./LICENSE). Third-party components keep their own licenses,
+listed in the app under **About → Open-source licenses**. After changing a Rust dependency,
+run `npm run licenses` to update that list; GitHub stops if it is out of date.

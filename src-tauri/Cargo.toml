@@ -1,7 +1,9 @@
 [package]
 name = "gallery"
-version = "1.0.11"
-description = "Photo viewer with filmstrip navigation and annotation editor."
+version = "1.0.12"
+description = "Local photo viewer with a folder grid, a filmstrip and an annotation editor, for Windows and Android."
+license = "MIT"
+repository = "https://github.com/Roj2/gallery"
 authors = ["Roji <rogie@tacder.dev>"]
 edition = "2021"
 rust-version = "1.77.2"
@@ -25,6 +27,7 @@ image = { version = "0.25", default-features = false, features = [
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
 tauri-plugin-window-state = "2"
 
 [target.'cfg(windows)'.dependencies]

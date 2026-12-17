@@ -13,7 +13,6 @@ on:
       version:
         description: "Release version tag to publish (e.g. v1.0.1)"
         required: true
-        default: "v1.0.1"
   push:
     tags:
       - "v*"
@@ -22,16 +21,53 @@ permissions:
   contents: write # needed to create the release and upload installers
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Check the tag and the release notes
+        env:
+          TAG: ${{ github.event.inputs.version || github.ref_name }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::The tag is $TAG but package.json says $VERSION"
+            exit 1
+          fi
+          node scripts/changelog-section.mjs "$TAG" > /dev/null
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:rust
+      - name: Check that the licenses list is up to date
+        run: npm run licenses -- --check
+
   windows:
+    needs: check
     runs-on: windows-latest
     steps:
+      - name: Check that the update key is set
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Add the repository secret TAURI_SIGNING_PRIVATE_KEY (README, Windows updates)"
+            exit 1
+          fi
+
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version-file: .nvmrc
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -77,7 +113,12 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs the installers for the in-app updater. The key has no password, but Tauri
+          # waits for one to be typed unless it is set.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
+          updaterJsonPreferNsis: true
           # Manual runs use the typed version input; tag pushes use the tag name.
           tagName: ${{ github.event.inputs.version || github.ref_name }}
           releaseName: "Gallery ${{ github.event.inputs.version || github.ref_name }}"
@@ -101,12 +142,12 @@ jobs:
           fi
 
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version-file: .nvmrc
 
       - name: Setup Java
         uses: actions/setup-java@v5
@@ -115,7 +156,7 @@ jobs:
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           # The action's default package list still includes the obsolete `tools`, which Google
           # dropped from the SDK repository. Newer sdkmanager builds exit 1 on a missing package

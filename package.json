@@ -1,26 +1,38 @@
 {
   "name": "gallery",
   "private": true,
-  "version": "1.0.11",
+  "version": "1.0.12",
   "type": "module",
-  "description": "Photo viewer with filmstrip navigation and annotation editor (arrows, shapes, text, timestamps) — Tauri v2 + React.",
+  "description": "Local photo viewer with a folder grid, a filmstrip and an annotation editor, for Windows and Android.",
   "license": "MIT",
+  "author": "Roji",
+  "homepage": "https://github.com/Roj2/gallery#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Roj2/gallery.git"
+  },
+  "bugs": "https://github.com/Roj2/gallery/issues",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "test": "node --test \"tests/*.test.ts\"",
+    "test:rust": "rustc --edition 2021 --test src-tauri/src/files.rs --out-dir node_modules/.cache/rust-test && \"node_modules/.cache/rust-test/files\"",
     "tauri": "tauri",
+    "licenses": "node scripts/licenses.ts",
     "bump": "node scripts/bump.mjs",
+    "installer": "bash scripts/build-windows.sh",
     "apk": "bash scripts/build-apk.sh",
     "android:prepare": "bash scripts/android-prepare.sh"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
-    "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/api": "~2.11.1",
     "@tauri-apps/plugin-dialog": "^2.0.0",
+    "@tauri-apps/plugin-updater": "~2.12.0",
     "konva": "^10.0.12",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",

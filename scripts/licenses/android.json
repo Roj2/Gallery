@@ -1,0 +1,8 @@
+[
+  { "name": "androidx.activity:activity-ktx", "version": "1.10.1", "license": "Apache-2.0" },
+  { "name": "androidx.appcompat:appcompat", "version": "1.7.1", "license": "Apache-2.0" },
+  { "name": "androidx.lifecycle:lifecycle-process", "version": "2.10.0", "license": "Apache-2.0" },
+  { "name": "androidx.webkit:webkit", "version": "1.14.0", "license": "Apache-2.0" },
+  { "name": "com.google.android.material:material", "version": "1.12.0", "license": "Apache-2.0" },
+  { "name": "org.jetbrains.kotlin:kotlin-stdlib", "version": "2.2.10", "license": "Apache-2.0" }
+]

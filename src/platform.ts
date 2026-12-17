@@ -8,7 +8,8 @@ export const platformInfo = () => invoke<PlatformInfo>("platform_info");
 export function usePlatform() {
   const [info, setInfo] = useState<PlatformInfo | null>(null);
 
-  const lastRun = useRef(0);
+  // Not 0: a release build gets here within 200ms of loading, and the first probe must run.
+  const lastRun = useRef(-Infinity);
   const refresh = useCallback(() => {
     // Returning from Settings fires visibilitychange and focus back to back; without this
     // both would probe, and on Android that probe is a filesystem syscall.
@@ -35,6 +36,7 @@ export function usePlatform() {
 
   return {
     isAndroid: info?.os === "android",
+    isWindows: info?.os === "windows",
     // Treat the pre-load state as granted so the permission screen never flashes on desktop.
     storageGranted: info?.storage_granted ?? true,
     refresh,

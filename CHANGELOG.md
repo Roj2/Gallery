@@ -6,13 +6,28 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.12] - 2026-12-17
+
+### Added
+
+- Gallery on Windows updates itself. When a newer version is out, Home shows an Update button;
+  it downloads the installer, checks that it really comes from Gallery, installs it and opens
+  Gallery again. **About → Check for updates** looks right away. This version still has to be
+  installed by hand; the ones after it do not.
+- Windows lists Gallery with its publisher, copyright and home page.
+- **About → Open-source licenses** lists the packages Gallery is built with and their licenses.
+
+### Fixed
+
+- Gallery could miss which system it runs on when it started very quickly.
+- The buttons in About were hard to see in dark mode.
+
 ## [1.0.11] - 2026-12-17
 
 ### Added
 
 - Folders on Android open as a grid, four photos across, like the phone's own gallery. Tap a
   photo to open it, swipe left and right, and Back returns to the same place in the grid.
-
 - TIFF and APNG files can be opened.
 - Deleting a photo now offers Undo for a few seconds.
 - On Windows, right-clicking a photo in the grid opens its menu, and the keyboard shortcuts for

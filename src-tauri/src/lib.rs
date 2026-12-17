@@ -1,18 +1,9 @@
+mod files;
+
+use files::{is_image, move_file, unique_path};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::Manager;
-
-const IMAGE_EXTS: &[&str] = &[
-    "png", "apng", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif", "svg", "ico", "tif",
-    "tiff",
-];
-
-fn is_image(path: &Path) -> bool {
-    match path.extension().and_then(|e| e.to_str()) {
-        Some(e) => IMAGE_EXTS.contains(&e.to_lowercase().as_str()),
-        None => false,
-    }
-}
 
 #[derive(Serialize, Clone)]
 struct ImageFile {
@@ -227,37 +218,6 @@ fn save_image(path: String, base64_data: String) -> Result<(), String> {
         .decode(base64_data)
         .map_err(|e| e.to_string())?;
     std::fs::write(&path, bytes).map_err(|e| e.to_string())
-}
-
-fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    match std::fs::rename(from, to) {
-        Ok(()) => Ok(()),
-        Err(_) => {
-            std::fs::copy(from, to)?;
-            std::fs::remove_file(from)
-        }
-    }
-}
-
-fn unique_path(p: &Path) -> PathBuf {
-    if !p.exists() {
-        return p.to_path_buf();
-    }
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
-    let ext = p.extension().and_then(|e| e.to_str());
-    let parent = p.parent().unwrap_or_else(|| Path::new("."));
-    let mut i = 1;
-    loop {
-        let name = match ext {
-            Some(e) => format!("{stem} ({i}).{e}"),
-            None => format!("{stem} ({i})"),
-        };
-        let cand = parent.join(name);
-        if !cand.exists() {
-            return cand;
-        }
-        i += 1;
-    }
 }
 
 fn trash_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -574,6 +534,7 @@ pub fn run() {
                 .skip_initial_state("main")
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             restore_main_window(app);
             Ok(())

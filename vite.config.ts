@@ -1,11 +1,12 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { browserPreview } from "./scripts/vite-browser-preview";
+import { licenses } from "./scripts/vite-licenses";
 
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig(async () => ({
-  plugins: [react(), browserPreview()],
+  plugins: [react(), browserPreview(), licenses()],
   clearScreen: false,
   server: {
     port: 1420,

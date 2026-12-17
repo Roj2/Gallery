@@ -70,20 +70,16 @@ import { Dropdown, type DropdownOption } from "./Dropdown";
 import Editor from "./Editor";
 import { setLightSystemBars } from "./insets";
 import { FolderGrid } from "./FolderGrid";
+import { Licenses } from "./Licenses";
 import { Sheet, SheetItem } from "./Sheet";
+import { sortFiles, type SortKey } from "./sort";
 import { Thumb, thumbPx } from "./Thumb";
+import { useUpdater } from "./updater";
 
 type Theme = "system" | "light" | "dark";
 const THEME_ORDER: Theme[] = ["system", "light", "dark"];
 const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon };
 
-type SortKey =
-  | "date-desc"
-  | "date-asc"
-  | "name-asc"
-  | "name-desc"
-  | "size-desc"
-  | "size-asc";
 const SORT_OPTIONS: DropdownOption<SortKey>[] = [
   { value: "date-desc", label: "Newest first" },
   { value: "date-asc", label: "Oldest first" },
@@ -92,7 +88,6 @@ const SORT_OPTIONS: DropdownOption<SortKey>[] = [
   { value: "size-desc", label: "Largest first" },
   { value: "size-asc", label: "Smallest first" },
 ];
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 const THUMB = 64;
 const STRIDE = 70;
@@ -113,16 +108,6 @@ const THUMB_PX = thumbPx(THUMB);
 // and a folder card at 2.
 const GRID_PX = thumbPx(125);
 const COVER_PX = thumbPx(185);
-
-function sortFiles(imgs: ImageFile[], sort: SortKey): ImageFile[] {
-  const cmp = sort.startsWith("name")
-    ? (a: ImageFile, b: ImageFile) => collator.compare(a.name, b.name)
-    : sort.startsWith("size")
-    ? (a: ImageFile, b: ImageFile) => a.size - b.size
-    : (a: ImageFile, b: ImageFile) => a.modified_ms - b.modified_ms;
-  const s = [...imgs].sort(cmp);
-  return sort.endsWith("desc") ? s.reverse() : s;
-}
 
 function useTheme() {
   const [theme, setTheme] = useState<Theme>(
@@ -209,8 +194,9 @@ export default function App() {
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const zoomEscRef = useRef(false);
   const zoomAtOpenRef = useRef(1);
-  const { isAndroid, storageGranted, refresh: refreshPlatform } = usePlatform();
+  const { isAndroid, isWindows, storageGranted, refresh: refreshPlatform } = usePlatform();
   const mode: BrowseMode = savedMode ? (savedMode === "grid" ? "grid" : "strip") : isAndroid ? "grid" : "strip";
+  const updater = useUpdater(isWindows);
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const [coverGridRef, coverPx] = useCellPx(COVER_PX);
@@ -859,6 +845,17 @@ export default function App() {
             <span className="text-xs tabular-nums text-muted">{appVersion && `v${appVersion}`}</span>
           </div>
           <div className="flex items-center gap-1">
+            {updater.update && (
+              <button
+                onClick={() => updater.install(updater.update!)}
+                disabled={updater.progress !== null}
+                className="btn btn-accent mr-2 h-7 rounded-full px-3 text-xs tabular-nums"
+              >
+                {updater.progress === null
+                  ? `Update to ${updater.update.version}`
+                  : `Downloading ${updater.progress}%`}
+              </button>
+            )}
             <TopButton title="About Gallery" onClick={() => setAbout(true)}>
               <Info size={isAndroid ? 22 : 17} />
             </TopButton>
@@ -984,7 +981,13 @@ export default function App() {
           />
         </div>
 
-        {about && <About version={appVersion} onClose={() => setAbout(false)} />}
+        {about && (
+          <About
+            version={appVersion}
+            onCheckUpdates={isWindows ? updater.checkNow : undefined}
+            onClose={() => setAbout(false)}
+          />
+        )}
         {homeSheet && "trash" in homeSheet && (
           <Sheet
             label="Trash options"
@@ -1982,7 +1985,13 @@ function MenuSep() {
   return <div className="mx-2 my-1 h-px bg-separator" />;
 }
 
-function About(props: { version: string; onClose: () => void }) {
+function About(props: {
+  version: string;
+  onCheckUpdates?: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const [checking, setChecking] = useState(false);
+  const [licenses, setLicenses] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && props.onClose();
     window.addEventListener("keydown", onKey);
@@ -2028,7 +2037,7 @@ function About(props: { version: string; onClose: () => void }) {
             <dd className="font-medium">Tauri v2 · React · Konva</dd>
           </div>
           <div className="flex items-baseline justify-between gap-4 px-3.5 py-2.5">
-            <dt className="text-muted">Licence</dt>
+            <dt className="text-muted">License</dt>
             <dd className="font-medium">MIT</dd>
           </div>
           <div className="flex items-baseline justify-between gap-4 px-3.5 py-2.5">
@@ -2038,7 +2047,25 @@ function About(props: { version: string; onClose: () => void }) {
             <dd className="select-text truncate font-medium">github.com/Roj2/gallery</dd>
           </div>
         </dl>
+
+        <button onClick={() => setLicenses(true)} className="btn btn-gray !bg-fill-strong mt-4 w-full">
+          Open-source licenses
+        </button>
+        {props.onCheckUpdates && (
+          <button
+            disabled={checking}
+            onClick={async () => {
+              setChecking(true);
+              await props.onCheckUpdates!();
+              setChecking(false);
+            }}
+            className="btn btn-gray !bg-fill-strong mt-2 w-full"
+          >
+            {checking ? "Checking…" : "Check for updates"}
+          </button>
+        )}
       </div>
+      {licenses && <Licenses onClose={() => setLicenses(false)} />}
     </div>
   );
 }

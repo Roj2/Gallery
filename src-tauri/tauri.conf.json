@@ -30,9 +30,25 @@
       }
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDExODU0QUFEMjE4MTE1RUQKUldUdEZZRWhyVXFGRVVxUUtsWE1RcjhMdHhTSVlhTkZjdVRqYlpQRzVQTFgzYjVWVHhYS3U0dmQK",
+      "endpoints": ["https://github.com/Roj2/gallery/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["msi", "nsis"],
+    "createUpdaterArtifacts": true,
+    "publisher": "Roji",
+    "copyright": "Copyright © 2026 Roji",
+    "license": "MIT",
+    "homepage": "https://github.com/Roj2/gallery",
+    "category": "Photography",
+    "shortDescription": "A fast, local photo viewer with a built-in annotation editor.",
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico",

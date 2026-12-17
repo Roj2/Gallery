@@ -29,9 +29,9 @@ if (cmp(next, current) <= 0) {
   die(`refusing to bump ${current} -> ${next}: the new version must be higher`);
 }
 
-const swap = (path, pattern) => {
+const swap = (path, pattern, replacement = `$1${next}$2`) => {
   const before = read(path);
-  const after = before.replace(pattern, `$1${next}$2`);
+  const after = before.replace(pattern, replacement);
   if (after === before) die(`could not find the version line in ${path}`);
   return after;
 };
@@ -51,6 +51,12 @@ const edits = {
   "src-tauri/Cargo.toml": swap("src-tauri/Cargo.toml", /(\[package\][\s\S]*?\r?\nversion = ")[^"]+(")/),
   // \r? because core.autocrlf hands these files to a fresh clone with CRLF endings.
   "src-tauri/Cargo.lock": swap("src-tauri/Cargo.lock", /(name = "gallery"\r?\nversion = ")[^"]+(")/),
+  // npm keeps the version twice: at the top and in the root package entry.
+  "package-lock.json": swap(
+    "package-lock.json",
+    /^(\{\s*"name": "gallery",\s*"version": ")[^"]+("[\s\S]*?"": \{\s*"name": "gallery",\s*"version": ")[^"]+(")/,
+    `$1${next}$2${next}$3`
+  ),
   // Whatever sits under Unreleased falls beneath the new heading and becomes this release.
   "CHANGELOG.md": changelog.replace("## [Unreleased]", `## [Unreleased]\n\n## [${next}] - ${today}`),
 };
