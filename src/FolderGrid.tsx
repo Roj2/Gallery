@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ImageFile } from "./api";
 import { Thumb, thumbPx } from "./Thumb";
 
-const PAD = 12;
-const GAP = 8;
-const CELL_TARGET = 168;
+// Edge to edge and tightly packed on a phone, where every pixel of a small tile counts.
+const DESKTOP = { pad: 12, gap: 8, target: 168, minCols: 3 };
+const TOUCH = { pad: 0, gap: 2, target: 100, minCols: 4 };
 const ROW_BUFFER = 2;
 
 // Only the rows on screen are mounted. Unlike the Home grids this shows one folder in full,
@@ -12,21 +12,29 @@ const ROW_BUFFER = 2;
 export function FolderGrid(props: {
   files: ImageFile[];
   index: number;
+  touch: boolean;
+  // False while a dialog or the editor is on top, which have their own use for these keys.
+  keys: boolean;
+  dir: string;
+  // Where the folder was scrolled to, kept by the caller while a photo is open.
+  place: React.MutableRefObject<{ dir: string; top: number }>;
+  onMenu: (index: number, x: number, y: number) => void;
   onSelect: (index: number) => void;
   onOpen: (index: number) => void;
 }) {
-  const { files, index, onSelect, onOpen } = props;
+  const { files, index, touch, keys, dir, place, onMenu, onSelect, onOpen } = props;
+  const { pad, gap, target, minCols } = touch ? TOUCH : DESKTOP;
   const ref = useRef<HTMLDivElement>(null);
   const raf = useRef(0);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [top, setTop] = useState(0);
 
-  const inner = Math.max(0, size.w - PAD * 2);
-  const cols = Math.max(3, Math.round(inner / CELL_TARGET));
-  const cell = (inner - GAP * (cols - 1)) / cols;
-  const stride = cell + GAP;
+  const inner = Math.max(0, size.w - pad * 2);
+  const cols = Math.max(minCols, Math.round(inner / target));
+  const cell = (inner - gap * (cols - 1)) / cols;
+  const stride = cell + gap;
   const rows = Math.ceil(files.length / cols);
-  const first = Math.max(0, Math.floor((top - PAD) / stride) - ROW_BUFFER);
+  const first = Math.max(0, Math.floor((top - pad) / stride) - ROW_BUFFER);
   const last = Math.min(rows, Math.ceil((top + size.h) / stride) + ROW_BUFFER);
 
   useLayoutEffect(() => {
@@ -41,23 +49,29 @@ export function FolderGrid(props: {
     };
   }, []);
 
-  // Opens centred on the photo you came from, and again when a resize changes the columns,
-  // which would otherwise leave you somewhere else in the folder.
+  // Returns to where it was left, or else opens centred on the current photo. Centres again when
+  // a resize changes the columns, which would otherwise leave you somewhere else in the folder.
   const centredFor = useRef(0);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !size.w) return;
-    const y = PAD + Math.floor(index / cols) * stride;
+    const y = pad + Math.floor(index / cols) * stride;
+    if (!centredFor.current && place.current.dir === dir) {
+      centredFor.current = cols;
+      el.scrollTop = place.current.top;
+    }
     if (centredFor.current !== cols) {
       centredFor.current = cols;
       el.scrollTop = y - (size.h - cell) / 2;
-    } else if (y < el.scrollTop) el.scrollTop = y - PAD;
-    else if (y + cell > el.scrollTop + size.h) el.scrollTop = y + cell + PAD - size.h;
+    } else if (y < el.scrollTop) el.scrollTop = y - pad;
+    else if (y + cell > el.scrollTop + size.h) el.scrollTop = y + cell + pad - size.h;
+    place.current = { dir, top: el.scrollTop };
     setTop(el.scrollTop);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, cols, size.w > 0]);
 
   useEffect(() => {
+    if (!keys) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       const page = Math.max(1, Math.floor(size.h / stride)) * cols;
@@ -85,7 +99,7 @@ export function FolderGrid(props: {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [index, cols, stride, size.h, files.length, onSelect, onOpen]);
+  }, [keys, index, cols, stride, size.h, files.length, onSelect, onOpen]);
 
   const start = first * cols;
   return (
@@ -95,30 +109,36 @@ export function FolderGrid(props: {
         if (raf.current) return;
         raf.current = requestAnimationFrame(() => {
           raf.current = 0;
-          if (ref.current) setTop(ref.current.scrollTop);
+          if (!ref.current) return;
+          place.current = { dir, top: ref.current.scrollTop };
+          setTop(ref.current.scrollTop);
         });
       }}
       className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
     >
-      <div className="relative" style={{ height: rows ? PAD * 2 + rows * stride - GAP : 0 }}>
+      <div className="relative" style={{ height: rows ? pad * 2 + rows * stride - gap : 0 }}>
         {cell > 0 &&
           files.slice(start, last * cols).map((f, k) => {
             const i = start + k;
-            const active = i === index;
+            const active = i === index && !touch;
             return (
               <button
                 key={f.path}
                 onClick={() => onOpen(i)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  onMenu(i, e.clientX, e.clientY);
+                }}
                 aria-label={f.name}
                 aria-current={active || undefined}
-                title={f.name}
+                title={touch ? undefined : f.name}
                 style={{
-                  left: PAD + (i % cols) * stride,
-                  top: PAD + Math.floor(i / cols) * stride,
+                  left: pad + (i % cols) * stride,
+                  top: pad + Math.floor(i / cols) * stride,
                   width: cell,
                   height: cell,
                 }}
-                className={`group absolute overflow-hidden rounded-lg ${active ? "grad p-[3px]" : ""}`}
+                className={`group absolute overflow-hidden ${touch ? "" : "rounded-lg"} ${active ? "grad p-[3px]" : ""}`}
               >
                 {/* Radius as a style: Thumb strips the skeleton class by hand, and a className that
                     changed with the selection would have React put it back. */}

@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 use tauri::Manager;
 
 const IMAGE_EXTS: &[&str] = &[
-    "png", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif", "svg", "ico",
+    "png", "apng", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif", "svg", "ico", "tif",
+    "tiff",
 ];
 
 fn is_image(path: &Path) -> bool {

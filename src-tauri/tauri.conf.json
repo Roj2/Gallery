@@ -42,7 +42,7 @@
     },
     "fileAssociations": [
       {
-        "ext": ["png", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif", "svg", "ico"],
+        "ext": ["png", "apng", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif", "svg", "ico", "tif", "tiff"],
         "name": "Gallery Image",
         "description": "Open with Gallery",
         "role": "Viewer"

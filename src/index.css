@@ -28,7 +28,7 @@ body,
   --muted: #6e6e76;
   --fill: #ebebf0;
   --fill-strong: #dedee5;
-  --danger: #d93a2b;
+  --danger: #c23022;
   --danger-soft: #fdecea;
   --scrim: rgb(0 0 0 / 0.32);
   --chip: #1c1c1f;
@@ -278,6 +278,12 @@ input[type="number"].ninput::-webkit-outer-spin-button {
   background-repeat: no-repeat;
   animation: shimmer 1.15s linear infinite;
 }
+/* Behind drawings with a see-through background: mid greys, so neither a black nor a white one
+   disappears in either theme. */
+.checker {
+  background: repeating-conic-gradient(#8f8f94 0 25%, #a3a3a8 0 50%) 0 0 / 20px 20px;
+}
+
 .toast {
   animation: fade-in 0.15s ease-out;
 }
@@ -422,6 +428,26 @@ html.dark .thumb-skeleton {
   }
   .icon-btn {
     width: 44px;
+    height: 44px;
+  }
+  /* A tapped button stays :hover until the next tap somewhere else. */
+  .icon-btn:hover:not(:active) {
+    background: transparent;
+  }
+  .menu-item {
+    min-height: 44px;
+    font-size: 15px;
+  }
+  /* Looks like a chip, taps like a full-size button. */
+  .dropdown-trigger {
+    height: 36px;
+  }
+  .dropdown-trigger::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+  .toast-action {
     height: 44px;
   }
   .btn {

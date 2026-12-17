@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { fileUrl, thumbnail } from "./api";
+import { ImageBroken } from "@phosphor-icons/react";
+import { fileUrl, isVector, thumbnail } from "./api";
 
 // What a thumbnail has to cover is its cell in *device* pixels, not CSS pixels: a phone at
 // DPR 3 needs three times what a 100% Windows display does, and asking for the CSS size is
@@ -34,6 +35,7 @@ export function Thumb(props: {
   const key = `${photoKey}|${props.size}`;
   const [src, setSrc] = useState(() => resolved.get(key) ?? anySize.get(photoKey) ?? "");
   const [instant] = useState(src !== "");
+  const [broken, setBroken] = useState(false);
   const [near, setNear] = useState(!!props.settleMs);
 
   // The Photos tab renders every image in every recent folder at once, so asking for a
@@ -80,7 +82,9 @@ export function Thumb(props: {
           const url = fileUrl(p);
           resolved.set(key, url);
           anySize.set(photoKey, url);
-          if (live) setSrc(url);
+          if (!live) return;
+          setBroken(false);
+          setSrc(url);
         });
     const t = props.settleMs ? window.setTimeout(load, props.settleMs) : void load();
     return () => {
@@ -88,6 +92,13 @@ export function Thumb(props: {
       clearTimeout(t);
     };
   }, [near, key, photoKey, props.path, props.size, props.bust, props.settleMs]);
+
+  if (broken)
+    return (
+      <span className="flex h-full w-full items-center justify-center text-muted">
+        <ImageBroken size={24} weight="light" aria-label={`${props.alt} can't be shown`} />
+      </span>
+    );
 
   return (
     <img
@@ -99,11 +110,14 @@ export function Thumb(props: {
       decoding={instant ? "sync" : "async"}
       draggable={false}
       onLoad={(e) => e.currentTarget.parentElement?.classList.remove("thumb-skeleton")}
-      onError={() => {
+      onError={(e) => {
+        e.currentTarget.parentElement?.classList.remove("thumb-skeleton");
+        setBroken(true);
         resolved.delete(key);
         anySize.delete(photoKey);
       }}
-      className={props.className}
+      // An icon has to be seen whole, and a black one would vanish on the dark theme.
+      className={`${props.className} ${isVector(props.path) ? "checker !object-contain p-[14%]" : ""}`}
       // Chromium outlines an img that has no src, which showed as a broken border around every
       // tile still loading. Hidden rather than unmounted: the observer above needs its box.
       style={src ? undefined : { visibility: "hidden" }}

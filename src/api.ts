@@ -46,5 +46,14 @@ export function formatSize(bytes: number): string {
 }
 
 export const IMAGE_EXT_FILTER = [
-  "png", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif", "svg", "ico",
+  "png", "apng", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif", "svg", "ico", "tif", "tiff",
 ];
+
+export const isVector = (path: string) => /\.svg$/i.test(path);
+
+// No browser engine draws TIFF, so it is shown through a converted copy. The thumbnail command
+// already makes one: asked for more pixels than the file has, it converts without resizing.
+const needsConverting = (path: string) => /\.tiff?$/i.test(path);
+export const viewableUrl = async (path: string) =>
+  fileUrl(needsConverting(path) ? await thumbnail(path, 65535) : path);
+export const directUrl = (path: string) => (needsConverting(path) ? null : fileUrl(path));

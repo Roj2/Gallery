@@ -27,10 +27,10 @@ from it — but do so at your own risk.
 
 ## Viewer
 
-- 🖼️ **Folder browsing** — open one image, get the whole folder: `←`/`→` chevrons, `Home`/`End`, and a **thumbnail filmstrip** that follows along. On Windows, `G` switches the folder to a **grid**, smooth even with thousands of photos.
+- 🖼️ **Folder browsing** — open one image, get the whole folder: `←`/`→` chevrons, `Home`/`End`, and a **thumbnail filmstrip** that follows along. Or browse the folder as a **grid**, smooth even with thousands of photos. The grid is the default on Android and the filmstrip on Windows (`G` switches).
 - 🔍 **Zoom & pan** — mouse-wheel zoom, drag to pan, double-click to toggle zoom.
 - 🔄 **Live folder watch** — new screenshots or images appearing in the folder show up in the strip automatically (2s poll).
-- 🗂️ **Wide format support** — png, jpg/jpeg/jfif, gif, webp, svg, bmp, avif, ico.
+- 🗂️ **Wide format support** — png/apng, jpg/jpeg/jfif, gif, webp, svg, bmp, avif, ico, tif/tiff.
 - 🖱️ **Right-click menu** — edit, **copy image to clipboard** (`Ctrl+C`), copy file path (`Ctrl+Shift+C`) or folder path (`Ctrl+Alt+C`), show in Explorer (`Ctrl+Shift+E`), open with… (`Ctrl+Shift+O`), rename (`F2`), delete (`Del`). Every shortcut is listed in the menu.
 - 🗑️ **Safe delete** — `Del` moves to the Recycle Bin, never permanent.
 - 🧠 **Remembers everything** — last folder, window size/position/maximized, theme, and your editor settings.

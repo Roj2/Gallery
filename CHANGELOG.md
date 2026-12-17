@@ -6,6 +6,46 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.11] - 2026-12-17
+
+### Added
+
+- Folders on Android open as a grid, four photos across, like the phone's own gallery. Tap a
+  photo to open it, swipe left and right, and Back returns to the same place in the grid.
+
+- TIFF and APNG files can be opened.
+- Deleting a photo now offers Undo for a few seconds.
+- On Windows, right-clicking a photo in the grid opens its menu, and the keyboard shortcuts for
+  editing, renaming, deleting, copying and favourites work on the selected photo there.
+- On Android, holding a folder on Home lets you remove it from Home.
+
+### Changed
+
+- Grid and filmstrip are now two separate ways to browse, on both platforms. With the grid, a
+  folder opens to all its photos and an open photo fills the screen without a filmstrip. With
+  the filmstrip, a folder opens straight to a photo. Windows starts with the filmstrip and
+  Android with the grid; switch with the toolbar button, or G on Windows. Gallery remembers it.
+- With the filmstrip on Windows there is no Back button next to Home any more: both went to
+  the same place. With the grid, Back goes up one level, from photo to grid to Home.
+- The grid shows how many photos a folder has and their total size.
+
+### Fixed
+
+- Toolbar buttons on Android kept a grey box after being tapped.
+- **Deleting for good, emptying Trash and closing the editor with unsaved changes did not ask
+  first**, although they were meant to. They now do, with a dialog of Gallery's own.
+- In Trash on Android, Restore and Delete permanently were invisible but still reacted to taps.
+  Tapping a photo there now opens a menu with both.
+- SVG icons were shown at their real size, a speck for most icons, and black ones disappeared
+  on the dark background. They now fill the view on a checkered backdrop.
+- Going back to Photos, Favourites, Home or the grid returns to where you had scrolled to.
+- Home no longer lists folders with no photos in them, such as ones that were deleted.
+- Renaming or editing a photo from the grid stays in the grid.
+- The sort menu no longer runs off the screen on a phone held sideways, and its rows are big
+  enough to tap.
+- A damaged photo shows a clear message instead of a broken image icon.
+- Screen readers can name every button.
+
 ## [1.0.10] - 2026-12-16
 
 ### Added

@@ -137,10 +137,10 @@ export function MobileEditor(props: {
       {props.children}
 
       <div className="inset-bottom shrink-0 rounded-t-[20px] bg-elevated shadow-sheet">
-        <div className="flex h-[116px] flex-col justify-center gap-1.5 px-4 pt-2">
+        <div className="flex h-[120px] flex-col justify-center gap-1.5 px-4 pt-2">
           {stroke && (
             <>
-              <div className="flex h-11 items-center gap-3">
+              <div className="flex h-12 items-center gap-3">
                 {!selected && isShapeTool(tool) && (
                   <div className="flex shrink-0 rounded-[10px] bg-fill-strong p-0.5">
                     {SHAPE_TOOLS.map(({ tool: t, label, Icon }) => (
@@ -149,7 +149,7 @@ export function MobileEditor(props: {
                         aria-label={label}
                         aria-pressed={tool === t}
                         onClick={() => setTool(t)}
-                        className={`flex h-10 w-11 items-center justify-center rounded-lg transition-colors ${
+                        className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
                           tool === t ? "bg-elevated text-ink shadow-sm" : "text-muted"
                         }`}
                       >
@@ -173,12 +173,12 @@ export function MobileEditor(props: {
 
           {text && (
             <>
-              <div className="flex h-11 items-center gap-3">
+              <div className="flex h-12 items-center gap-3">
                 <select
                   value={props.font}
                   onChange={(e) => props.onFont(e.target.value)}
                   aria-label="Font"
-                  className="select h-10 w-28 shrink-0 truncate rounded-[10px] bg-fill-strong px-3 text-sm text-ink outline-none"
+                  className="select h-11 w-28 shrink-0 truncate rounded-[10px] bg-fill-strong px-3 text-sm text-ink outline-none"
                   style={{ fontFamily: props.font }}
                 >
                   {props.fonts.map((f) => (
@@ -197,7 +197,7 @@ export function MobileEditor(props: {
                 {deleteButton || (
                   <button
                     onClick={props.onTimestamp}
-                    className="flex h-10 shrink-0 items-center gap-1.5 rounded-[10px] bg-fill-strong px-3 text-sm font-medium text-ink transition-transform active:scale-95"
+                    className="flex h-11 shrink-0 items-center gap-1.5 rounded-[10px] bg-fill-strong px-3 text-sm font-medium text-ink transition-transform active:scale-95"
                   >
                     <Clock size={18} /> Date
                   </button>

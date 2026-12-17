@@ -33,8 +33,9 @@ import {
   TextT,
   X,
 } from "@phosphor-icons/react";
-import { dirname, fileUrl, saveImage, type ImageFile } from "./api";
+import { dirname, saveImage, viewableUrl, type ImageFile } from "./api";
 import { useBackHandler } from "./back";
+import { askConfirm, showError } from "./dialogs";
 import { COLORS, type Shape, type Tool } from "./editorShared";
 import { MobileEditor } from "./MobileEditor";
 
@@ -172,7 +173,12 @@ export default function Editor(props: {
       c.getContext("2d")!.drawImage(img, 0, 0);
       setBase(c);
     };
-    img.src = fileUrl(file.path);
+    const fail = () => {
+      showError("This photo can't be edited", "The file may be damaged.");
+      onClose();
+    };
+    img.onerror = fail;
+    viewableUrl(file.path).then((url) => (img.src = url), fail);
   }, [file.path]);
 
   useEffect(() => {
@@ -221,9 +227,15 @@ export default function Editor(props: {
     return p ? { x: p.x / scale, y: p.y / scale } : { x: 0, y: 0 };
   };
 
-  const clearShapesOk = () => {
+  const clearShapesOk = async () => {
     if (shapes.length === 0) return true;
-    if (!window.confirm("This clears your annotations. Continue?")) return false;
+    const ok = await askConfirm({
+      title: "Remove your drawings?",
+      body: "Rotating, flipping or cropping the photo removes what you have added to it so far.",
+      action: "Continue",
+      danger: true,
+    });
+    if (!ok) return false;
     historyRef.current = { stack: [], redo: [], lastTime: 0 };
     setShapes([]);
     setSelectedId(null);
@@ -347,11 +359,12 @@ export default function Editor(props: {
     setSelectedId(id);
   };
 
-  const bake = (fn: (src: HTMLCanvasElement) => HTMLCanvasElement) => {
-    if (!base || !clearShapesOk()) return;
+  const bake = async (fn: (src: HTMLCanvasElement) => HTMLCanvasElement) => {
+    if (!base || !(await clearShapesOk())) return false;
     setBase(fn(base));
     setBaked(true);
     setCropRect(null);
+    return true;
   };
 
   const rotate = (dir: 1 | -1) =>
@@ -378,21 +391,21 @@ export default function Editor(props: {
       return c;
     });
 
-  const applyCrop = () => {
+  const applyCrop = async () => {
     if (!base || !cropRect) return;
     const x = Math.max(0, Math.round(Math.min(cropRect.x, cropRect.x + cropRect.w)));
     const y = Math.max(0, Math.round(Math.min(cropRect.y, cropRect.y + cropRect.h)));
     const w = Math.min(base.width - x, Math.round(Math.abs(cropRect.w)));
     const h = Math.min(base.height - y, Math.round(Math.abs(cropRect.h)));
     if (w < 2 || h < 2) return;
-    bake((src) => {
+    const done = await bake((src) => {
       const c = document.createElement("canvas");
       c.width = w;
       c.height = h;
       c.getContext("2d")!.drawImage(src, x, y, w, h, 0, 0, w, h);
       return c;
     });
-    setTool("select");
+    if (done) setTool("select");
   };
 
   const deleteSelected = () => {
@@ -449,8 +462,12 @@ export default function Editor(props: {
     [base, saving, file, scale, onSaved]
   );
 
-  const close = useCallback(() => {
-    if (!dirty || window.confirm("Discard your edits?")) onClose();
+  const close = useCallback(async () => {
+    if (
+      !dirty ||
+      (await askConfirm({ title: "Discard your edits?", action: "Discard", danger: true }))
+    )
+      onClose();
   }, [dirty, onClose]);
 
   // Escape and Android's back gesture unwind the same ladder, innermost first, so neither
@@ -739,6 +756,8 @@ export default function Editor(props: {
         {COLORS.map((c) => (
           <button
             key={c}
+            aria-label={`Colour ${c}`}
+            aria-pressed={color === c}
             onClick={() => applyColor(c)}
             className={`h-5 w-5 rounded-full border-2 transition-transform hover:scale-110 active:scale-95 ${color === c ? "scale-110 border-ink" : "border-separator"}`}
             style={{ background: c }}
@@ -751,6 +770,7 @@ export default function Editor(props: {
         >
           <input
             type="color"
+            aria-label="Custom colour"
             value={color}
             onChange={(e) => applyColor(e.target.value)}
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
@@ -874,6 +894,7 @@ function SizeInput(props: { value: number; onCommit: (n: number) => void }) {
         e.stopPropagation();
       }}
       data-tip="Text size"
+      aria-label="Text size"
       className="ninput field h-7 w-12 rounded-lg px-1.5 text-center text-xs"
     />
   );
@@ -888,6 +909,8 @@ function ToolBtn(props: {
   return (
     <button
       data-tip={props.title}
+      aria-label={props.title.replace(/ \(.*\)$/, "")}
+      aria-pressed={props.active || undefined}
       onClick={props.onClick}
       className={`icon-btn ${props.active ? "grad !text-white" : ""}`}
     >
