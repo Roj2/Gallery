@@ -6,6 +6,17 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.14] - 2026-12-17
+
+### Changed
+
+- About shows the author, source code, license and a link to report a problem, on both platforms.
+
+### Fixed
+
+- On Windows, Gallery opens on the monitor it was last on. It could open on the other one after an
+  update, or after a maximized window was moved between monitors.
+
 ## [1.0.13] - 2026-12-17
 
 ### Added

@@ -518,7 +518,59 @@ fn restore_main_window(app: &tauri::App) {
         }
     }
 
-    let _ = w.restore_state(window_state_flags());
+    use tauri_plugin_window_state::StateFlags;
+    let _ = w.restore_state(window_state_flags() - StateFlags::MAXIMIZED);
+    if let Some(at) = saved_maximized_at(app) {
+        let _ = move_to_monitor_at(&w, at);
+        let _ = w.maximize();
+    }
+}
+
+/// Where the window was when it was last saved, if it was maximized.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn saved_maximized_at(app: &tauri::App) -> Option<(i32, i32)> {
+    use tauri_plugin_window_state::AppHandleExt;
+
+    let file = app.path().app_config_dir().ok()?.join(app.handle().filename());
+    let all: serde_json::Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    let main = all.get("main")?;
+    if !main.get("maximized")?.as_bool()? {
+        return None;
+    }
+    let at = |key: &str| main.get(key)?.as_i64().map(|v| v as i32);
+    Some((at("x")?, at("y")?))
+}
+
+/// The plugin puts a maximized window back where it was before its last move. After
+/// Win+Shift+arrow that is the other monitor, so it would maximize on the wrong one.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn move_to_monitor_at(w: &tauri::WebviewWindow, (x, y): (i32, i32)) -> tauri::Result<()> {
+    // A maximized window starts a few pixels outside its monitor.
+    const INSIDE: i32 = 50;
+    let contains = |m: &tauri::Monitor, x: i32, y: i32| {
+        let (p, s) = (m.position(), m.size());
+        (p.x..p.x + s.width as i32).contains(&x) && (p.y..p.y + s.height as i32).contains(&y)
+    };
+    let pos = w.outer_position()?;
+    for m in w.available_monitors()? {
+        if contains(&m, x + INSIDE, y + INSIDE) && !contains(&m, pos.x + INSIDE, pos.y + INSIDE) {
+            let p = m.position();
+            return w.set_position(tauri::PhysicalPosition::new(p.x + INSIDE, p.y + INSIDE));
+        }
+    }
+    Ok(())
+}
+
+// The updater ends the process without the exit event the window-state plugin saves on, so the
+// window came back wherever it was the last time Gallery was closed normally.
+#[tauri::command]
+fn save_window(app: tauri::AppHandle) {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        use tauri_plugin_window_state::AppHandleExt;
+        let _ = app.save_window_state(window_state_flags());
+    }
+    let _ = app;
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -584,6 +636,7 @@ pub fn run() {
             delete_trash_item,
             empty_trash,
             platform_info,
+            save_window,
             scan_image_folders
         ])
         .run(tauri::generate_context!())

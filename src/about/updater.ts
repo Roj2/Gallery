@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { check } from "@tauri-apps/plugin-updater";
+import { saveWindow } from "../platform/api";
 import { askConfirm, showError, showMessage } from "../ui/dialogs";
 import { newerApk } from "./release";
 
@@ -29,14 +30,16 @@ export const findWindowsUpdate: FindUpdate = async () => {
         let total = 0;
         let got = 0;
         onProgress(0);
-        // This does not return: the installer closes the app and starts it again.
-        await found.downloadAndInstall((e) => {
+        await found.download((e) => {
           if (e.event === "Started") total = e.data.contentLength ?? 0;
           else if (e.event === "Progress") {
             got += e.data.chunkLength;
             if (total) onProgress(Math.min(100, Math.round((got / total) * 100)));
           }
         });
+        await saveWindow();
+        // This does not return: the installer closes the app and starts it again.
+        await found.install();
       },
     }
   );

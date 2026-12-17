@@ -15,7 +15,8 @@ and no uploads. To report a problem, see [SECURITY.md](../SECURITY.md).
 
 - A Content-Security-Policy only lets the window run Gallery's own scripts, so text or a file
   name cannot bring in a script from somewhere else. It can only connect to GitHub's API.
-- The only links it can open in your browser are Gallery's own repository and its downloads.
+- The only links it can open in your browser are Gallery's own GitHub pages and downloads, and
+  the author's website.
 - The window can only call the commands Gallery defines, plus the few Tauri features listed in
   `src-tauri/capabilities/`.
 - The window can display any image file on the PC, not only opened folders, because photos can

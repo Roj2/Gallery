@@ -3,10 +3,13 @@ import {
   ArrowLeft,
   ArrowsClockwise,
   ArrowSquareOut,
+  Bug,
   CaretRight,
   Code,
   DownloadSimple,
+  Scales,
   Scroll,
+  User,
   X,
 } from "@phosphor-icons/react";
 import appIcon from "../../src-tauri/app-icon.svg";
@@ -19,7 +22,15 @@ import type { useUpdater } from "./updater";
 const BLURB =
   "A fast, local photo viewer with a filmstrip and a built-in annotation editor. Your photos are read straight from your folders — nothing is uploaded, imported, or catalogued anywhere.";
 
-const openSource = () => openUrl(REPO).catch((err) => showError("Couldn't open the page", err));
+// Every address here also has to be allowed in src-tauri/capabilities/default.json.
+const LINKS = [
+  { Icon: User, label: "Author", value: "Rogie Tacder", url: "https://rogie.tacder.dev" },
+  { Icon: Code, label: "Source code", value: "GitHub", url: REPO },
+  { Icon: Scales, label: "License", value: "MIT", url: `${REPO}/blob/master/LICENSE` },
+  { Icon: Bug, label: "Report a problem", value: "", url: `${REPO}/issues` },
+];
+
+const open = (url: string) => openUrl(url).catch((err) => showError("Couldn't open the page", err));
 
 export function About(props: {
   version: string;
@@ -123,16 +134,23 @@ function AboutPage(props: View) {
 
         <h2 className="px-4 pb-2 pt-7 text-[13px] font-medium text-muted">About the app</h2>
         <div className="divide-y divide-separator overflow-hidden rounded-2xl bg-elevated">
-          <Row icon={<Code size={22} />} end={<ArrowSquareOut size={16} />} onClick={openSource}>
-            Source code
-          </Row>
+          {LINKS.map(({ Icon, label, value, url }) => (
+            <Row
+              key={label}
+              icon={<Icon size={22} />}
+              value={value}
+              end={<ArrowSquareOut size={16} />}
+              onClick={() => open(url)}
+            >
+              {label}
+            </Row>
+          ))}
           <Row icon={<Scroll size={22} />} end={<CaretRight size={16} />} onClick={props.onLicenses}>
             Open-source licenses
           </Row>
         </div>
 
         <p className="px-4 pt-6 text-[13px] leading-relaxed text-muted">{BLURB}</p>
-        <p className="px-4 pt-3 text-[13px] text-muted">Made by Roji · MIT license</p>
       </div>
     </div>
   );
@@ -140,6 +158,7 @@ function AboutPage(props: View) {
 
 function Row(props: {
   icon: React.ReactNode;
+  value?: string;
   end?: React.ReactNode;
   disabled?: boolean;
   onClick: () => void;
@@ -153,6 +172,7 @@ function Row(props: {
     >
       <span className="text-muted">{props.icon}</span>
       <span className="flex-1">{props.children}</span>
+      {props.value && <span className="text-[15px] text-muted">{props.value}</span>}
       <span className="text-muted">{props.end}</span>
     </button>
   );
@@ -183,24 +203,21 @@ function AboutDialog(props: View) {
 
         <p className="mt-4 text-sm leading-relaxed text-muted">{BLURB}</p>
 
-        <dl className="mt-5 divide-y divide-separator overflow-hidden rounded-xl bg-surface-2 text-sm">
-          <Fact label="Made by">Roji</Fact>
-          <Fact label="Built with">Tauri v2 · React · Konva</Fact>
-          <Fact label="License">MIT</Fact>
-          <Fact label="Source">
-            <button onClick={openSource} className="truncate rounded font-medium hover:underline">
-              {REPO.replace("https://", "")}
-            </button>
-          </Fact>
-        </dl>
+        <div className="mt-5 divide-y divide-separator overflow-hidden rounded-xl bg-surface-2 text-sm">
+          {LINKS.map(({ label, value, url }) => (
+            <DialogRow key={label} value={value} end={<ArrowSquareOut size={14} />} onClick={() => open(url)}>
+              {label}
+            </DialogRow>
+          ))}
+          <DialogRow end={<CaretRight size={14} />} onClick={props.onLicenses}>
+            Open-source licenses
+          </DialogRow>
+        </div>
 
-        <button onClick={props.onLicenses} className="btn btn-gray !bg-fill-strong mt-4 w-full">
-          Open-source licenses
-        </button>
         <button
           disabled={props.update.busy}
           onClick={props.update.onClick}
-          className={`btn mt-2 w-full tabular-nums ${props.update.available ? "btn-accent" : "btn-gray !bg-fill-strong"}`}
+          className={`btn mt-4 w-full tabular-nums ${props.update.available ? "btn-accent" : "btn-gray !bg-fill-strong"}`}
         >
           {props.update.label}
         </button>
@@ -209,11 +226,20 @@ function AboutDialog(props: View) {
   );
 }
 
-function Fact(props: { label: string; children: React.ReactNode }) {
+function DialogRow(props: {
+  value?: string;
+  end: React.ReactNode;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="flex items-baseline justify-between gap-4 px-3.5 py-2.5">
-      <dt className="shrink-0 text-muted">{props.label}</dt>
-      <dd className="min-w-0 font-medium">{props.children}</dd>
-    </div>
+    <button
+      onClick={props.onClick}
+      className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-fill focus-visible:bg-fill"
+    >
+      <span className="flex-1 font-medium">{props.children}</span>
+      {props.value && <span className="text-muted">{props.value}</span>}
+      <span className="text-muted">{props.end}</span>
+    </button>
   );
 }

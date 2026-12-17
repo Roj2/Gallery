@@ -9,7 +9,10 @@
     {
       "identifier": "opener:allow-open-url",
       "allow": [
+        { "url": "https://rogie.tacder.dev" },
         { "url": "https://github.com/Roj2/gallery" },
+        { "url": "https://github.com/Roj2/gallery/blob/master/LICENSE" },
+        { "url": "https://github.com/Roj2/gallery/issues" },
         { "url": "https://github.com/Roj2/gallery/releases/download/*", "app": "inAppBrowser" }
       ]
     }
