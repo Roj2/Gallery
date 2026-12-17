@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ImageFile } from "./api";
-import { Thumb, thumbPx } from "./Thumb";
+import type { ImageFile } from "../platform/api";
+import { Thumb, thumbPx } from "../ui/Thumb";
 
 // Edge to edge and tightly packed on a phone, where every pixel of a small tile counts.
 const DESKTOP = { pad: 12, gap: 8, target: 168, minCols: 3 };

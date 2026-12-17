@@ -1,11 +1,11 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import { DialogHost } from "./dialogs";
+import { DialogHost } from "./ui/dialogs";
 import "./index.css";
-import { watchScrollbars } from "./scrollbar";
-import { installAndroidBack } from "./back";
-import { installInsets } from "./insets";
+import { watchScrollbars } from "./ui/scrollbar";
+import { installAndroidBack } from "./platform/back";
+import { installInsets } from "./platform/insets";
 
 function start() {
   installInsets();

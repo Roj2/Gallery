@@ -310,7 +310,7 @@ html.dark .thumb-skeleton {
 
 /* The track keeps its width at all times, so revealing the thumb never reflows the
    content next to it. The transparent border keeps the painted thumb slim while the
-   scrollbar stays a wide enough target. `sb-visible` is set by src/scrollbar.ts: a
+   scrollbar stays a wide enough target. `sb-visible` is set by src/ui/scrollbar.ts: a
    hover on the element itself would light the bar up the whole time the pointer is
    anywhere in the content, and :hover on the thumb alone is nearly impossible to
    hit while it is invisible.

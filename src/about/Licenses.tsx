@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CaretRight } from "@phosphor-icons/react";
-import { useBackHandler } from "./back";
+import { useBackHandler } from "../platform/back";
 
 type Package = { name: string; version: string; license: string; text: number };
 type LicenseList = { texts: string[]; packages: Package[] };

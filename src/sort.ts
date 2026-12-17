@@ -1,4 +1,4 @@
-import type { ImageFile } from "./api";
+import type { ImageFile } from "./platform/api";
 
 export type SortKey =
   | "date-desc"

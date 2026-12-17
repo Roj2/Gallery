@@ -22,7 +22,7 @@ class MainActivity : TauriActivity() {
 
   // Pushing the insets with evaluateJavascript races the page load: if Android reports them
   // (and the window gains focus) before the document exists, the values land on a blank page
-  // and the toolbars end up under the status bar. src/insets.ts reads this on startup too, so
+  // and the toolbars end up under the status bar. src/platform/insets.ts reads this on startup too, so
   // the page always gets the latest values no matter which side was first.
   private inner class InsetsBridge {
     @JavascriptInterface fun get(): String = insetsCss

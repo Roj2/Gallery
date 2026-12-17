@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useBackHandler } from "./back";
+import { useBackHandler } from "../platform/back";
 
 type Ask = { title: string; body?: string; action: string; danger?: boolean };
 type Request = Ask & { cancel: boolean; answer: (ok: boolean) => void };

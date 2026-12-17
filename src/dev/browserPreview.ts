@@ -38,6 +38,7 @@ mockIPC(
       case "get_cli_file":
         return query.get("open");
       case "plugin:updater|check":
+      case "plugin:opener|open_url":
       case "save_prefs":
       case "plugin:dialog|open":
         return null;

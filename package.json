@@ -1,7 +1,7 @@
 {
   "name": "gallery",
   "private": true,
-  "version": "1.0.12",
+  "version": "1.0.13",
   "type": "module",
   "description": "Local photo viewer with a folder grid, a filmstrip and an annotation editor, for Windows and Android.",
   "license": "MIT",
@@ -32,6 +32,7 @@
     "@phosphor-icons/react": "^2.1.10",
     "@tauri-apps/api": "~2.11.1",
     "@tauri-apps/plugin-dialog": "^2.0.0",
+    "@tauri-apps/plugin-opener": "~2.5.0",
     "@tauri-apps/plugin-updater": "~2.12.0",
     "konva": "^10.0.12",
     "react": "^19.2.7",

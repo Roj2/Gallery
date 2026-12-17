@@ -8,13 +8,14 @@ and no uploads. To report a problem, see [SECURITY.md](../SECURITY.md).
 - **Your files.** It reads the folders you open, and only changes a file when you save, rename,
   delete or restore it. Android needs **All files access** for that, so the app waits for you to
   grant it.
-- **The internet.** Only on Windows, to check GitHub for a new version and download it. On
-  Android, Gallery never goes online by itself.
+- **The internet.** Only to ask GitHub whether there is a new version. Windows also downloads it;
+  on Android your browser does, so Gallery does not need permission to install apps.
 
 ## 2. What its window can do
 
 - A Content-Security-Policy only lets the window run Gallery's own scripts, so text or a file
-  name cannot bring in a script from somewhere else.
+  name cannot bring in a script from somewhere else. It can only connect to GitHub's API.
+- The only links it can open in your browser are Gallery's own repository and its downloads.
 - The window can only call the commands Gallery defines, plus the few Tauri features listed in
   `src-tauri/capabilities/`.
 - The window can display any image file on the PC, not only opened folders, because photos can
@@ -40,5 +41,5 @@ and no uploads. To report a problem, see [SECURITY.md](../SECURITY.md).
 
 - A release stops before building if its tag does not match the app's version, a test fails, or
   a signing key is missing.
-- Every push that changes code runs the tests and checks the npm packages for known
-  vulnerabilities. The Rust packages are not checked yet.
+- Every push that changes code runs the tests and checks the npm and Rust packages for
+  known vulnerabilities.

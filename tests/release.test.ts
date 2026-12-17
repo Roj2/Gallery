@@ -19,6 +19,7 @@ test("Tauri's npm and Rust packages are on the same minor version", () => {
   for (const [pkg, crate] of [
     ["api", "tauri"],
     ["plugin-dialog", "tauri-plugin-dialog"],
+    ["plugin-opener", "tauri-plugin-opener"],
     ["plugin-updater", "tauri-plugin-updater"],
   ]) {
     const js = npm[`node_modules/@tauri-apps/${pkg}`]?.version;
@@ -32,7 +33,7 @@ test("every place that lists image types agrees", () => {
   const list = (text: string, pattern: RegExp) =>
     [...(text.match(pattern)?.[1] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();
   const rust = list(read("src-tauri/src/files.rs"), /IMAGE_EXTS[^=]*= &\[([^\]]*)\]/);
-  const picker = list(read("src/api.ts"), /IMAGE_EXT_FILTER = \[([^\]]*)\]/);
+  const picker = list(read("src/platform/api.ts"), /IMAGE_EXT_FILTER = \[([^\]]*)\]/);
   const installer = JSON.parse(read("src-tauri/tauri.conf.json")).bundle.fileAssociations[0].ext.sort();
   assert.ok(rust.length > 5);
   assert.deepEqual(picker, rust);

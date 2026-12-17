@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ImageBroken } from "@phosphor-icons/react";
-import { fileUrl, isVector, thumbnail } from "./api";
+import { fileUrl, isVector, thumbnail } from "../platform/api";
 
 // What a thumbnail has to cover is its cell in *device* pixels, not CSS pixels: a phone at
 // DPR 3 needs three times what a 100% Windows display does, and asking for the CSS size is

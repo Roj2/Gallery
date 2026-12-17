@@ -33,9 +33,9 @@ import {
   TextT,
   X,
 } from "@phosphor-icons/react";
-import { dirname, saveImage, viewableUrl, type ImageFile } from "./api";
-import { useBackHandler } from "./back";
-import { askConfirm, showError } from "./dialogs";
+import { dirname, saveImage, viewableUrl, type ImageFile } from "../platform/api";
+import { useBackHandler } from "../platform/back";
+import { askConfirm, showError } from "../ui/dialogs";
 import { COLORS, type Shape, type Tool } from "./editorShared";
 import { MobileEditor } from "./MobileEditor";
 

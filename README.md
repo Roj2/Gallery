@@ -14,7 +14,7 @@ the installer has no code-signing certificate: choose **More info → Run anyway
 Built with **Tauri v2 + React + TypeScript**, with [Konva](https://konvajs.org/)
 powering the canvas editor. There is no library, no database, and no import step —
 Gallery reads your folders directly, and only changes a photo when you save, rename or
-delete it. Nothing is uploaded; the only thing it goes online for is updates on Windows.
+delete it. Nothing is uploaded; the only thing it goes online for is to check for updates.
 
 ## Personal project & disclaimer
 
@@ -66,7 +66,12 @@ from it — but do so at your own risk.
 
 Swipe between photos, pinch to zoom, and use the back gesture to go up one
 level. Actions sit in a bar at the bottom, and the editor groups its tools into a bottom tab
-bar. There is no in-app update on Android: install the new APK over the old one.
+bar.
+
+When a newer version is out, the About icon on Home gets a red dot, and the update is in
+**About**. **Check for updates** there looks right away. Your browser downloads the APK: tap
+**Open**, then **Install**. The first time, Android asks you to allow your browser to install
+apps, and Google Play Protect may offer to scan the new version. Nothing in Gallery is lost.
 
 ## Theming
 
@@ -121,7 +126,7 @@ taken this way, from a folder of generated sample landscapes.
 ## Test
 
 ```bash
-npm test               # sorting, version bump, release notes, matching Tauri versions
+npm test               # sorting, updates, version bump, release notes, Tauri versions
 npm run test:rust      # file moves, restore names, image types
 ```
 

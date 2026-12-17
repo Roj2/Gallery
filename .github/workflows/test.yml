@@ -33,3 +33,14 @@ jobs:
       - run: npm run build
       - name: Check shipped dependencies for known vulnerabilities
         run: npm audit --omit=dev --audit-level=high
+      - name: Check Rust packages for known vulnerabilities
+        env:
+          VERSION: 0.23.0
+          SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+        run: |
+          cd "$RUNNER_TEMP"
+          name="cargo-audit-x86_64-unknown-linux-musl-v$VERSION"
+          curl -sSfLO "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v$VERSION/$name.tgz"
+          echo "$SHA256  $name.tgz" | sha256sum -c
+          tar xzf "$name.tgz"
+          "$name/cargo-audit" audit -f "$GITHUB_WORKSPACE/src-tauri/Cargo.lock"

@@ -7,18 +7,18 @@ Android. This page explains how the parts fit and why some of them are the way t
 
 | Path | What it does |
 | --- | --- |
-| `src/App.tsx` | Home, the viewer, shortcuts and menus |
-| `src/FolderGrid.tsx` | The folder grid. Only the rows on screen are mounted |
-| `src/Thumb.tsx` | Thumbnails with their loading and damaged-photo states |
-| `src/Editor.tsx`, `src/MobileEditor.tsx` | The annotation editor, and its phone layout |
-| `src/Sheet.tsx`, `src/Dropdown.tsx`, `src/dialogs.tsx` | Shared menus, sheets, messages and confirmations |
-| `src/sort.ts` | The sort orders |
-| `src/Licenses.tsx` | The open-source licenses page. `scripts/licenses.ts` and `scripts/vite-licenses.ts` collect its list |
-| `src/updater.ts` | In-app updates on Windows |
-| `src/dev/browserPreview.ts` | Stands in for the Rust side when the frontend runs in a browser |
+| `src/App.tsx` | What is open, loading folders, shortcuts and going back |
+| `src/home/` | Home: folder cards, Photos, Favourites and Trash |
+| `src/viewer/` | An open photo, the filmstrip, the folder grid, zoom and touch gestures |
+| `src/editor/` | The annotation editor, and its phone layout |
+| `src/about/` | About, the open-source licenses and update checks |
+| `src/ui/` | Shared pieces: buttons, menus, sheets, dialogs, thumbnails and the theme |
+| `src/platform/` | Calls to the Rust side, and what differs between Windows and Android |
+| `src/dev/` | Stands in for the Rust side when the frontend runs in a browser |
 | `src-tauri/src/lib.rs` | File access, thumbnails, Trash and saved settings |
 | `src-tauri/src/files.rs` | Moving files and naming restored ones, with their tests |
 | `src-tauri/android/MainActivity.kt` | Back gesture, screen insets and system bar colours |
+| `scripts/` | Building, signing, releasing and collecting licenses |
 | `tests/` | Tests for the frontend logic and the release scripts |
 
 ## What is stored, and where
@@ -57,7 +57,7 @@ keep memory down on phones.
 
 ## Dialogs
 
-Use `askConfirm`, `showMessage` and `showError` from `src/dialogs.tsx`. Do not use
+Use `askConfirm`, `showMessage` and `showError` from `src/ui/dialogs.tsx`. Do not use
 `window.confirm`: Tauri's dialog plugin makes it asynchronous, so it always counts as "yes".
 
 ## Keeping up with changes

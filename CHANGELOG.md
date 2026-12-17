@@ -6,6 +6,26 @@ All notable changes to Gallery are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.13] - 2026-12-17
+
+### Added
+
+- Gallery on Android tells you when a newer version is out: the About icon gets a red dot, and the
+  update is in **About**. Your browser downloads it, and it installs over the old
+  version. This version still has to be downloaded by hand.
+- About on Android is a full page with large rows, and its Source code row opens GitHub. The
+  source link in About works on Windows too.
+
+### Changed
+
+- On Windows too, a new version shows as a red dot on the About icon instead of an Update button.
+  The update is in **About**.
+- About shows Gallery's own icon.
+
+### Security
+
+- Updated or removed four packages with known vulnerabilities.
+
 ## [1.0.12] - 2026-12-17
 
 ### Added
